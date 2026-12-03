@@ -20,6 +20,9 @@ jobs:
           cache: 'maven'
           cache-dependency-path: backend/pom.xml
 
+      - name: Create application.properties
+        run: echo "${{ secrets.APPLICATION_PROPERTIES }}" > backend/src/main/resources/application.properties
+
       - name: Build
         working-directory: ./backend
         run: mvn clean package -DskipTests
