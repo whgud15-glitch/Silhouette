@@ -22,7 +22,7 @@ jobs:
 
       - name: Create Secret Files
         run: |
-          echo "${{ secrets.APPLICATION_SECRET_PROPERTIES }}" > backend/src/main/resources/application.secret.properties
+          echo "${{ secrets.APPLICATION_PROPERTIES }}" > backend/src/main/resources/application.secret.properties
           echo '${{ secrets.GCS_KEYFILE }}' > backend/src/main/resources/project-90ae9814-f202-4f3a-9da-8a0f24585517.json
 
       - name: Build
