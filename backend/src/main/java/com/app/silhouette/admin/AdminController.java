@@ -28,7 +28,7 @@ public class AdminController {
 	@GetMapping("/members")
 	public ResponseEntity<?> getMembers(
 			@RequestHeader(value = "Authorization", required = false) String authorization) {
-		System.out.println("테스트 성공 기  원");
+		System.out.println("테스트 성   공 기  원");
 		System.out.println("제발   핳하하 제발   좀 되라");
 		return ResponseEntity.ok(adminService.getMemberList(authorization));
 	}

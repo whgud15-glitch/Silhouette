@@ -25,7 +25,7 @@ jobs:
           SECRET_PROPS: ${{ secrets.APPLICATION_PROPERTIES }}
           GCS_KEY: ${{ secrets.GCS_KEYFILE }}
         run: |
-          printf '%s\n' "$SECRET_PROPS" > backend/src/main/resources/application.secret.properties
+          printf '%s\n' "$SECRET_PROPS" > backend/src/main/resources/application.properties
           printf '%s\n' "$GCS_KEY" > backend/src/main/resources/project-90ae9814-f202-4f3a-9da-8a0f24585517.json
 
       - name: Build
