@@ -29,7 +29,7 @@ public class AdminController {
 	public ResponseEntity<?> getMembers(
 			@RequestHeader(value = "Authorization", required = false) String authorization) {
 		System.out.println("테스트 성공 기원");
-		System.out.println("제발");
+		System.out.println("제발   ㄴ");
 		return ResponseEntity.ok(adminService.getMemberList(authorization));
 	}
 
