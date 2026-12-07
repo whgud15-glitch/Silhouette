@@ -1428,3 +1428,44 @@
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
+
+.headerPartnerBtn {
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 2px 6px;
+  border: 0;
+  border-radius: 9999px;
+  background: transparent;
+  cursor: pointer;
+  justify-self: center;
+  max-width: 100%;
+  transition: background-color 0.15s ease;
+}
+
+.headerPartnerBtn:hover {
+  background: rgba(120, 120, 120, 0.12);
+}
+
+.headerPartnerAvatar {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  object-fit: cover;
+  flex-shrink: 0;
+  border: 1.5px solid var(--honey);
+}
+
+.headerPartnerAvatarFallback {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 14px;
+  background: rgba(120, 120, 120, 0.16);
+}

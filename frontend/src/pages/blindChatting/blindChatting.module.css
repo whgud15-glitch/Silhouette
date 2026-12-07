@@ -1344,6 +1344,32 @@
   background: rgba(21, 21, 23, 0.9);
 }
 
+.clickableAvatar {
+  cursor: pointer;
+}
+
+.clickableAvatar:hover {
+  transform: scale(1.04);
+}
+
+.partnerAvatarImg,
+.miniAvatarImg,
+.matchedAvatarImg {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  object-fit: cover;
+  display: block;
+}
+
+.miniAvatarInitial {
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--ink);
+}
+
 /* =========================================================
    반응형 최적화 (768px 미만 모바일)
    ========================================================= */

@@ -2,11 +2,13 @@ import { useEffect, useState, useRef, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { Client as StompClient } from '@stomp/stompjs';
 import useAuthStore from '../../stores/useAuthStore';
+import Client from '../../api/client';
 import { wsUrl } from '../../api/ws';
 import {
     getBlindRoom, getBlindMessages, sendBlindMessage, voteBlind, leaveBlind,
     getBlindAiStatus, getBlindSuggestions,
 } from '../../api/blind';
+import MemberProfileModal from '../memberProfileModal/memberProfileModal';
 import styles from './blindChatting.module.css';
 
 // AI 추천 톤 → 화면 표시
@@ -62,6 +64,8 @@ const BlindChatting = () => {
     const [decisionModalOpen, setDecisionModalOpen] = useState(false);
     const [decisionStep, setDecisionStep] = useState('choose'); // 'choose' | 'waiting' | 'matched' | 'stopped'
     const [leaveModalOpen, setLeaveModalOpen] = useState(false);
+    const [partnerPhotoBlob, setPartnerPhotoBlob] = useState({ path: null, url: null });
+    const [showPartnerProfile, setShowPartnerProfile] = useState(false);
 
     // 고스트채팅 (AI 추천답변)
     const [aiAvailable, setAiAvailable] = useState(false);
@@ -78,12 +82,50 @@ const BlindChatting = () => {
     // 매칭 성사 여부 (둘 다 GO 선택해 프로필 공개된 지속 상태)
     const isMatched = room?.result === 'CONTINUED' || decisionStep === 'matched';
 
+    // 서로 수락(GO) 후 상대방 프로필 사진 로드
+    const partnerImagePath = isMatched ? room?.partnerProfileImage : null;
+    const partnerPhotoUrl = !partnerImagePath
+        ? null
+        : /^https?:\/\//i.test(partnerImagePath)
+            ? partnerImagePath
+            : (partnerPhotoBlob.path === partnerImagePath ? partnerPhotoBlob.url : null);
+
+    useEffect(() => {
+        if (!partnerImagePath || /^https?:\/\//i.test(partnerImagePath)) {
+            return undefined;
+        }
+
+        let cancelled = false;
+        let objectUrl = null;
+        Client.get(partnerImagePath, { responseType: 'blob' })
+            .then((res) => {
+                if (cancelled) return;
+                objectUrl = URL.createObjectURL(res.data);
+                setPartnerPhotoBlob({ path: partnerImagePath, url: objectUrl });
+            })
+            .catch(() => {
+                if (!cancelled) setPartnerPhotoBlob({ path: partnerImagePath, url: null });
+            });
+
+        return () => {
+            cancelled = true;
+            if (objectUrl) URL.revokeObjectURL(objectUrl);
+        };
+    }, [partnerImagePath]);
+
+    const openPartnerProfile = () => {
+        if (isMatched && room?.partnerSeq) {
+            setShowPartnerProfile(true);
+        }
+    };
+
     // ---------- 결론 처리 (다른 채팅방 이동 없이 이 방에서 지속) ----------
     const finish = useCallback(({ result, endReason }) => {
         if (result === 'CONTINUED') {
             // 둘 다 GO 선택 → 다른 방으로 이동하지 않고 이 방에서 프로필 공개 상태로 지속!
             setDecisionStep('matched');
             setDecisionModalOpen(true);
+            window.dispatchEvent(new Event('silhouette-rooms-updated'));
             return;
         }
 
@@ -384,6 +426,7 @@ const BlindChatting = () => {
             applyState(data);
             if (data.result === 'CONTINUED') {
                 setDecisionStep('matched');
+                window.dispatchEvent(new Event('silhouette-rooms-updated'));
             } else {
                 setDecisionStep('waiting');
             }
@@ -488,10 +531,22 @@ const BlindChatting = () => {
 
                             {/* 익명 상대방 프로필 카드 */}
                             <div className={styles.partnerCard}>
-                                <div className={styles.avatarWrap}>
+                                <div
+                                    className={`${styles.avatarWrap} ${isMatched && room?.partnerSeq ? styles.clickableAvatar : ''}`}
+                                    onClick={openPartnerProfile}
+                                    title={isMatched && room?.partnerSeq ? '상대 프로필 보기' : undefined}
+                                >
                                     <div className={styles.avatarBlur}></div>
                                     {isMatched ? (
-                                        <span className={styles.revealedInitial}>{partnerInitial}</span>
+                                        partnerPhotoUrl ? (
+                                            <img
+                                                src={partnerPhotoUrl}
+                                                alt={partnerName}
+                                                className={styles.partnerAvatarImg}
+                                            />
+                                        ) : (
+                                            <span className={styles.revealedInitial}>{partnerInitial}</span>
+                                        )
                                     ) : (
                                         <svg className={styles.silhouetteIcon} viewBox="0 0 24 24" fill="none">
                                             <circle cx="12" cy="8.5" r="3.8" fill="currentColor" fillOpacity="0.85" />
@@ -567,11 +622,25 @@ const BlindChatting = () => {
                         {/* 채팅 상단 헤더 */}
                         <div className={styles.chatHeader}>
                             <div className={styles.chatHeaderLeft}>
-                                <div className={styles.miniAvatarWrap}>
-                                    <svg className={styles.miniAvatarIcon} viewBox="0 0 24 24" fill="none">
-                                        <circle cx="12" cy="8.5" r="3.5" fill="currentColor" />
-                                        <path d="M6 19c1.2-3.2 3.3-4.6 6-4.6s4.8 1.4 6 4.6" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
-                                    </svg>
+                                <div
+                                    className={`${styles.miniAvatarWrap} ${isMatched && room?.partnerSeq ? styles.clickableAvatar : ''}`}
+                                    onClick={openPartnerProfile}
+                                    title={isMatched && room?.partnerSeq ? '상대 프로필 보기' : undefined}
+                                >
+                                    {isMatched && partnerPhotoUrl ? (
+                                        <img
+                                            src={partnerPhotoUrl}
+                                            alt={partnerName}
+                                            className={styles.miniAvatarImg}
+                                        />
+                                    ) : isMatched ? (
+                                        <span className={styles.miniAvatarInitial}>{partnerInitial}</span>
+                                    ) : (
+                                        <svg className={styles.miniAvatarIcon} viewBox="0 0 24 24" fill="none">
+                                            <circle cx="12" cy="8.5" r="3.5" fill="currentColor" />
+                                            <path d="M6 19c1.2-3.2 3.3-4.6 6-4.6s4.8 1.4 6 4.6" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+                                        </svg>
+                                    )}
                                     <span className={styles.miniOnlineDot}></span>
                                 </div>
                                 <div>
@@ -904,8 +973,20 @@ const BlindChatting = () => {
 
                                 <div className={styles.matchedSummaryCard}>
                                     <div className={styles.matchedProfileRow}>
-                                        <div className={styles.matchedInitialAvatar}>
-                                            {partnerInitial}
+                                        <div
+                                            className={`${styles.matchedInitialAvatar} ${room?.partnerSeq ? styles.clickableAvatar : ''}`}
+                                            onClick={openPartnerProfile}
+                                            title={room?.partnerSeq ? '상대 프로필 보기' : undefined}
+                                        >
+                                            {partnerPhotoUrl ? (
+                                                <img
+                                                    src={partnerPhotoUrl}
+                                                    alt={partnerName}
+                                                    className={styles.matchedAvatarImg}
+                                                />
+                                            ) : (
+                                                partnerInitial
+                                            )}
                                         </div>
                                         <div>
                                             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -1005,6 +1086,13 @@ const BlindChatting = () => {
                         </div>
                     </div>
                 </div>
+            )}
+            {/* 5. 상대방 프로필 팝업 (서로 수락 후 프로필 사진 클릭 시) */}
+            {showPartnerProfile && room?.partnerSeq && (
+                <MemberProfileModal
+                    memberSeq={room.partnerSeq}
+                    onClose={() => setShowPartnerProfile(false)}
+                />
             )}
         </div>
     );

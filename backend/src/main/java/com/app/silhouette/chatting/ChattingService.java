@@ -16,6 +16,7 @@ import com.google.cloud.storage.Blob;
 import com.google.cloud.storage.BlobId;
 import com.google.cloud.storage.BlobInfo;
 import com.google.cloud.storage.Storage;
+import com.app.silhouette.admin.BannedWordFilter;
 import com.app.silhouette.friend.MemberFriendService;
 import com.app.silhouette.notification.NotificationService;
 
@@ -32,18 +33,20 @@ public class ChattingService {
     private final MemberFriendService memberFriendService;
     private final NotificationService notificationService;
     private final SimpMessagingTemplate messagingTemplate;
+    private final BannedWordFilter bannedWordFilter;
 
     @Value("${gcp.bucket}")
     private String bucketName;
 
     public ChattingService(ChattingDAO chattingDAO, Storage storage,
             MemberFriendService memberFriendService, NotificationService notificationService,
-            SimpMessagingTemplate messagingTemplate) {
+            SimpMessagingTemplate messagingTemplate, BannedWordFilter bannedWordFilter) {
         this.chattingDAO = chattingDAO;
         this.storage = storage;
         this.memberFriendService = memberFriendService;
         this.notificationService = notificationService;
         this.messagingTemplate = messagingTemplate;
+        this.bannedWordFilter = bannedWordFilter;
     }
 
     // 채팅방 생성: 생성자 참여 후 선택한 회원들에게 초대 발송
@@ -484,7 +487,8 @@ public class ChattingService {
         if (content.trim().length() > 500) {
             throw new IllegalArgumentException("메시지는 500자 이하로 입력해 주세요.");
         }
-        if (chattingDAO.updateMessageContent(roomSeq, messageSeq, memberSeq, content.trim()) == 0) {
+        String filteredContent = bannedWordFilter.filter(content.trim());
+        if (chattingDAO.updateMessageContent(roomSeq, messageSeq, memberSeq, filteredContent) == 0) {
             throw new IllegalArgumentException("본인이 작성한 일반 메시지만 수정할 수 있습니다.");
         }
         return chattingDAO.selectMessageBySeq(messageSeq);

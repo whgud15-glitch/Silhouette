@@ -20,6 +20,8 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
+import com.app.silhouette.admin.BannedWordFilter;
+
 import jakarta.servlet.http.HttpServletRequest;
 
 @RestController
@@ -29,12 +31,15 @@ public class ChattingController {
     private final ChattingService chattingService;
     private final ChattingDAO chattingDAO;
     private final SimpMessagingTemplate messagingTemplate;
+    private final BannedWordFilter bannedWordFilter;
 
     public ChattingController(ChattingService chattingService,
-            ChattingDAO chattingDAO, SimpMessagingTemplate messagingTemplate) {
+            ChattingDAO chattingDAO, SimpMessagingTemplate messagingTemplate,
+            BannedWordFilter bannedWordFilter) {
         this.chattingService = chattingService;
         this.chattingDAO = chattingDAO;
         this.messagingTemplate = messagingTemplate;
+        this.bannedWordFilter = bannedWordFilter;
     }
 
     // 채팅방 생성
@@ -50,7 +55,8 @@ public class ChattingController {
 
         ChattingRoomDTO room = new ChattingRoomDTO();
 
-        room.setRoom_name(data.get("room_name") == null ? "새 채팅방" : data.get("room_name").toString());
+        String roomName = data.get("room_name") == null ? "새 채팅방" : data.get("room_name").toString();
+        room.setRoom_name(bannedWordFilter.filter(roomName));
         room.setRoom_type(data.get("room_type") == null ? "1:1" : data.get("room_type").toString());
 
         if (data.get("matching_seq") != null) {
@@ -467,6 +473,7 @@ public class ChattingController {
         }
 
         message.setSender_seq(memberSeq);
+        message.setMessage_content(bannedWordFilter.filter(message.getMessage_content().trim()));
         message.setMessage_type("TEXT");
         message.setSystem_event_type(null);
         message.setCreated_at(new Date());

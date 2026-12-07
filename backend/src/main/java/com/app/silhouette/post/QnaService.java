@@ -14,6 +14,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import com.app.silhouette.admin.BannedWordFilter;
 import com.app.silhouette.commons.AuthMemberDTO;
 import com.app.silhouette.commons.AuthMemberService;
 
@@ -37,6 +38,9 @@ public class QnaService {
 
     @Autowired
     private AuthMemberService authMemberService;
+
+    @Autowired
+    private BannedWordFilter bannedWordFilter;
 
     // ✅ BCrypt 암호화 도구 (프로젝트에 공용 Bean이 없어서 직접 생성)
     private final PasswordEncoder passwordEncoder = new BCryptPasswordEncoder();
@@ -119,6 +123,8 @@ public class QnaService {
     public long insertQna(QnaDTO dto, String authorization) {
         AuthMemberDTO me = authMemberService.loginMember(authorization);
         checkInput(dto);
+        dto.setTitle(bannedWordFilter.filter(dto.getTitle()));
+        dto.setContent(bannedWordFilter.filter(dto.getContent()));
 
         if (isSecret(dto)) {
             String pw = dto.getSecretPassword();
@@ -152,6 +158,8 @@ public class QnaService {
         QnaDTO old = findQna(qnaSeq);
         checkEditable(old, me);
         checkInput(dto);
+        dto.setTitle(bannedWordFilter.filter(dto.getTitle()));
+        dto.setContent(bannedWordFilter.filter(dto.getContent()));
 
         if (isSecret(dto)) {
             String pw = dto.getSecretPassword();

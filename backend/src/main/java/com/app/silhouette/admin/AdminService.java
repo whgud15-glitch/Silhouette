@@ -1,14 +1,13 @@
 package com.app.silhouette.admin;
 
-import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.multipart.MultipartFile;
 
 import com.app.silhouette.blind.BlindChatService;
@@ -28,10 +27,11 @@ public class AdminService {
 	private final ProfileService profileService;
 	private final BlindChatService blindChatService;
 	private final MyPageService myPageService;
+	private final BannedWordFilter bannedWordFilter;
 
 	public AdminService(AdminDAO adminDao, SightEngineService sightEngineService, AuthMemberService authMemberService,
 			ProfileDAO profileDao, ProfileService profileService, BlindChatService blindChatService,
-			MyPageService myPageService) {
+			MyPageService myPageService, BannedWordFilter bannedWordFilter) {
 		this.adminDao = adminDao;
 		this.sightEngineService = sightEngineService;
 		this.authMemberService = authMemberService;
@@ -39,6 +39,7 @@ public class AdminService {
 		this.profileService = profileService;
 		this.blindChatService = blindChatService;
 		this.myPageService = myPageService;
+		this.bannedWordFilter = bannedWordFilter;
 	}
 
 	@Transactional(readOnly = true)
@@ -82,41 +83,31 @@ public class AdminService {
 	public void addBannedWord(String authorization, BannedWordDTO bannedWordDto) {
 		authMemberService.adminMember(authorization);
 		adminDao.insertBannedWord(bannedWordDto);
+		reloadBannedWordsAfterCommit();
 	}
 
 	@Transactional
 	public void removeBannedWord(String authorization, Long bannedWordSeq) {
 		authMemberService.adminMember(authorization);
 		adminDao.deleteBannedWord(bannedWordSeq);
+		reloadBannedWordsAfterCommit();
 	}
 
-	@Transactional(readOnly = true)
-	public String filterText(String content) {
-		if (content == null || content.isBlank()) return content;
-		List<BannedWordDTO> words = adminDao.selectAllBannedWords();
-		if (words == null || words.isEmpty()) return content;
-		String filtered = content;
-		for (BannedWordDTO bw : words) {
-			if ("Y".equals(bw.getUseYn()) && bw.getWord() != null && !bw.getWord().isBlank()) {
-				String replacement = (bw.getReplacement() != null && !bw.getReplacement().isBlank())
-						? bw.getReplacement() : "***";
-
-				// 공백 또는 특수문자(., _, -, ~ 등)를 섞어 우회하는 입력 방지
-				String trimmedWord = bw.getWord().trim();
-				String[] chars = trimmedWord.split("");
-				List<String> quotedChars = new ArrayList<>();
-				for (String ch : chars) {
-					if (!ch.isEmpty()) {
-						quotedChars.add(Pattern.quote(ch));
-					}
+	private void reloadBannedWordsAfterCommit() {
+		if (TransactionSynchronizationManager.isSynchronizationActive()) {
+			TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+				@Override
+				public void afterCommit() {
+					bannedWordFilter.reload();
 				}
-				if (!quotedChars.isEmpty()) {
-					String flexibleRegex = String.join("[\\s._~-]*", quotedChars);
-					filtered = filtered.replaceAll("(?i)" + flexibleRegex, Matcher.quoteReplacement(replacement));
-				}
-			}
+			});
+		} else {
+			bannedWordFilter.reload();
 		}
-		return filtered;
+	}
+
+	public String filterText(String content) {
+		return bannedWordFilter.filter(content);
 	}
 
 	@Transactional

@@ -7,6 +7,8 @@ import java.util.concurrent.ConcurrentHashMap;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Service;
 
+import com.app.silhouette.admin.BannedWordFilter;
+
 @Service
 public class LiveChatService {
 
@@ -15,16 +17,18 @@ public class LiveChatService {
 
     private final LiveDAO dao;
     private final LiveChatFilter filter;
+    private final BannedWordFilter bannedWordFilter;
     private final SimpMessagingTemplate messagingTemplate;
     private final LiveKitRoomService roomService;
 
     // 회원 번호 → 마지막 전송 시각 (1초에 1개 제한)
     private final Map<Long, Long> lastSent = new ConcurrentHashMap<>();
 
-    public LiveChatService(LiveDAO dao, LiveChatFilter filter, SimpMessagingTemplate messagingTemplate,
-            LiveKitRoomService roomService) {
+    public LiveChatService(LiveDAO dao, LiveChatFilter filter, BannedWordFilter bannedWordFilter,
+            SimpMessagingTemplate messagingTemplate, LiveKitRoomService roomService) {
         this.dao = dao;
         this.filter = filter;
+        this.bannedWordFilter = bannedWordFilter;
         this.messagingTemplate = messagingTemplate;
         this.roomService = roomService;
     }
@@ -62,8 +66,8 @@ public class LiveChatService {
             return;
         }
 
-        // ⑤ 금칙어 치환 → ⑥ 저장 → ⑦ 브로드캐스트
-        content = filter.apply(content);
+        // ⑤ 금칙어 치환 (관리자 BANNED_WORD + 라이브 FILTER_WORD 모두 적용) → ⑥ 저장 → ⑦ 브로드캐스트
+        content = filter.apply(bannedWordFilter.filter(content));
         long chatSeq = dao.insertChat(liveRoomSeq, me, content);
 
         LiveMessageDTO msg = LiveMessageDTO.of("CHAT", liveRoomSeq, content);

@@ -18,6 +18,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 
+import com.app.silhouette.admin.BannedWordFilter;
 import com.google.cloud.storage.BlobId;
 import com.google.cloud.storage.Storage;
 
@@ -50,6 +51,8 @@ public class LiveService {
 	private final SimpMessagingTemplate messagingTemplate;
 	private final TransactionTemplate tx;
 	private final Storage storage;
+	private final BannedWordFilter bannedWordFilter;
+	private final LiveChatFilter liveChatFilter;
 
 	@Value("${livekit.url}")
 	private String livekitUrl;
@@ -62,13 +65,15 @@ public class LiveService {
 
 	LiveService(LiveDAO dao, LiveKitTokenService tokenService, LiveKitRoomService roomService,
 			SimpMessagingTemplate messagingTemplate, PlatformTransactionManager txManager,
-			Storage storage) {
+			Storage storage, BannedWordFilter bannedWordFilter, LiveChatFilter liveChatFilter) {
 		this.dao = dao;
 		this.tokenService = tokenService;
 		this.roomService = roomService;
 		this.messagingTemplate = messagingTemplate;
 		this.tx = new TransactionTemplate(txManager);
 		this.storage = storage;
+		this.bannedWordFilter = bannedWordFilter;
+		this.liveChatFilter = liveChatFilter;
 	}
 
 	// ========================= 방송 시작 =========================
@@ -79,11 +84,11 @@ public class LiveService {
 
 		LiveRoomDTO room = new LiveRoomDTO();
 		room.setHostSeq(me);
-		room.setTitle(validateTitle(req.getTitle()));
-		room.setDescription(validateDescription(req.getDescription()));
+		room.setTitle(filterLiveText(validateTitle(req.getTitle())));
+		room.setDescription(filterLiveText(validateDescription(req.getDescription())));
 		room.setCategory(validateCategory(req.getCategory()));
 		room.setThumbnailUrl(validateThumbnail(req.getThumbnailUrl(), null));
-		List<String> tags = normalizeHashtags(req.getHashtags());
+		List<String> tags = filterHashtags(normalizeHashtags(req.getHashtags()));
 
 		// 이전 방송이 제대로 안 끝났으면(창 닫기 등) 정리
 		LiveRoomDTO prev = dao.selectMyOnAir(me);
@@ -230,11 +235,11 @@ public class LiveService {
 
 		LiveRoomDTO room = new LiveRoomDTO();
 		room.setLiveRoomSeq(liveRoomSeq);
-		room.setTitle(validateTitle(req.getTitle()));
-		room.setDescription(validateDescription(req.getDescription()));
+		room.setTitle(filterLiveText(validateTitle(req.getTitle())));
+		room.setDescription(filterLiveText(validateDescription(req.getDescription())));
 		room.setCategory(validateCategory(req.getCategory()));
 		room.setThumbnailUrl(validateThumbnail(req.getThumbnailUrl(), before.getThumbnailUrl()));
-		List<String> tags = normalizeHashtags(req.getHashtags());
+		List<String> tags = filterHashtags(normalizeHashtags(req.getHashtags()));
 
 		tx.executeWithoutResult(status -> {
 			if (dao.updateLiveRoom(room) == 0) {
@@ -648,6 +653,27 @@ public class LiveService {
 			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "해시태그는 5개까지 가능해요.");
 		}
 		return new ArrayList<>(tags);
+	}
+
+	private String filterLiveText(String text) {
+		if (text == null || text.isBlank()) {
+			return text;
+		}
+		return liveChatFilter.apply(bannedWordFilter.filter(text));
+	}
+
+	private List<String> filterHashtags(List<String> tags) {
+		if (tags == null || tags.isEmpty()) {
+			return List.of();
+		}
+		Set<String> filtered = new LinkedHashSet<>();
+		for (String tag : tags) {
+			String cleaned = filterLiveText(tag);
+			if (cleaned != null && !cleaned.isBlank()) {
+				filtered.add(cleaned);
+			}
+		}
+		return new ArrayList<>(filtered);
 	}
 
 	// 우리 버킷의 썸네일 폴더 주소만 허용

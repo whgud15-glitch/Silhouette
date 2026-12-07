@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { useParams, useNavigate } from 'react-router-dom';
 import { Client as StompClient } from '@stomp/stompjs';
 import Client from '../../api/client';
@@ -1033,6 +1034,27 @@ const Chatting = ({ embedded = false, roomId: roomIdProp, onBack }) => {
     setContextMenu({ message, x: event.clientX, y: event.clientY });
   };
 
+  useEffect(() => {
+    if (!contextMenu) return undefined;
+    const closeMenu = () => setContextMenu(null);
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') setContextMenu(null);
+    };
+    window.addEventListener('click', closeMenu);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('click', closeMenu);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [contextMenu]);
+
+  const partnerMember = memberSeq != null
+    ? roomMembers.find((m) => Number(m.member_seq ?? m.memberSeq) !== Number(memberSeq))
+    : null;
+  const headerPartnerSeq = partnerMember ? Number(partnerMember.member_seq ?? partnerMember.memberSeq) : null;
+  const showHeaderPartnerProfile = Boolean(headerPartnerSeq && (isMatchingRoom || roomMembers.length === 2));
+  const headerPartnerImageUrl = headerPartnerSeq ? roomMemberImageUrls[headerPartnerSeq] : null;
+
   const editSelectedMessage = () => {
     setInputMessage(contextMenu.message.content || contextMenu.message.message_content || '');
     setEditingMessageSeq(contextMenu.message.chat_message_seq);
@@ -1067,9 +1089,31 @@ const Chatting = ({ embedded = false, roomId: roomIdProp, onBack }) => {
             ←
           </button>
  
-          <h1 className={styles.title}>
-            {idealPartner?.nickname || roomName || '채팅방'}
-          </h1>
+          {showHeaderPartnerProfile ? (
+            <button
+              type="button"
+              className={styles.headerPartnerBtn}
+              onClick={() => setProfileTargetSeq(headerPartnerSeq)}
+              title="상대 프로필 보기"
+            >
+              {headerPartnerImageUrl ? (
+                <img
+                  src={headerPartnerImageUrl}
+                  alt={idealPartner?.nickname || partnerMember?.nickname || '상대 프로필'}
+                  className={styles.headerPartnerAvatar}
+                />
+              ) : (
+                <span className={styles.headerPartnerAvatarFallback}>👤</span>
+              )}
+              <span className={styles.title}>
+                {idealPartner?.nickname || partnerMember?.nickname || roomName || '채팅방'}
+              </span>
+            </button>
+          ) : (
+            <h1 className={styles.title}>
+              {idealPartner?.nickname || roomName || '채팅방'}
+            </h1>
+          )}
  
           <div className={styles.headerRight}>
             <button
@@ -1393,13 +1437,14 @@ const Chatting = ({ embedded = false, roomId: roomIdProp, onBack }) => {
           <div ref={messagesEndRef} />
         </div>
  
-        {contextMenu && (
+        {contextMenu && createPortal(
           <div className={styles.messageContextMenu}
             style={{ left: contextMenu.x, top: contextMenu.y }}
             onClick={(event) => event.stopPropagation()}>
             <button type="button" onClick={editSelectedMessage}>수정</button>
             <button type="button" onClick={deleteSelectedMessage}>삭제</button>
-          </div>
+          </div>,
+          document.body
         )}
 
         {/* 메시지 입력 */}

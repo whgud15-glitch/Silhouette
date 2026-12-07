@@ -137,6 +137,15 @@ public class BlindDAO {
         return mybatis.insert(NS + "insertChatRoomList", param);
     }
 
+    public int insertLinkedChatMessage(long chatRoomSeq, long senderSeq, String content, java.sql.Timestamp sentAt) {
+        Map<String, Object> param = new HashMap<>();
+        param.put("chatRoomSeq", chatRoomSeq);
+        param.put("senderSeq", senderSeq);
+        param.put("content", content);
+        param.put("sentAt", sentAt);
+        return mybatis.insert(NS + "insertLinkedChatMessage", param);
+    }
+
     // ===== AI 추천답변 =====
 
     // 실행 후 suggestion.aiReplySuggestionSeq 채워짐

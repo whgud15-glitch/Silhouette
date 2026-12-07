@@ -14,6 +14,8 @@ public class BlindRoomStateDTO {
     private String result;                // CONTINUED / ENDED (DONE일 때만)
     private String end_reason;             // ENDED일 때: MINE / PARTNER_STOP / PARTNER_LEFT / TIMEOUT
     private Long linked_chat_room_seq;       // CONTINUED일 때 이동할 일반 채팅방
+    private Long partner_seq;
+    private String partner_profile_image;
     private String partner_nickname;
     private Integer partner_age;
     private String partner_gender;
@@ -56,6 +58,12 @@ public class BlindRoomStateDTO {
 
     public Long getLinkedChatRoomSeq() { return linked_chat_room_seq; }
     public void setLinkedChatRoomSeq(Long linked_chat_room_seq) { this.linked_chat_room_seq = linked_chat_room_seq; }
+
+    public Long getPartnerSeq() { return partner_seq; }
+    public void setPartnerSeq(Long partner_seq) { this.partner_seq = partner_seq; }
+
+    public String getPartnerProfileImage() { return partner_profile_image; }
+    public void setPartnerProfileImage(String partner_profile_image) { this.partner_profile_image = partner_profile_image; }
 
     public String getPartnerNickname() { return partner_nickname; }
     public void setPartnerNickname(String partner_nickname) { this.partner_nickname = partner_nickname; }

@@ -7,6 +7,7 @@ import java.util.Set;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
@@ -14,6 +15,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 
+import com.app.silhouette.admin.BannedWordFilter;
 import com.app.silhouette.profile.ProfileDAO;
 import com.app.silhouette.ticket.TicketDAO;
 import com.app.silhouette.ticket.TicketService;
@@ -57,6 +59,7 @@ public class BlindChatService {
     private final ProfileDAO profileDAO;
     private final TicketDAO ticketDAO;
     private final TicketService ticketService;
+    private final BannedWordFilter bannedWordFilter;
 
     @Value("${blind.time-limit-min:15}")
     private int timeLimitMin;
@@ -73,14 +76,22 @@ public class BlindChatService {
     @Value("${blind.matching-enabled:true}")
     private volatile boolean matchingEnabled = true;
 
+    @Autowired
     public BlindChatService(BlindDAO dao, TransactionTemplate tx, SimpMessagingTemplate messagingTemplate,
-            ProfileDAO profileDAO, TicketDAO ticketDAO, TicketService ticketService) {
+            ProfileDAO profileDAO, TicketDAO ticketDAO, TicketService ticketService,
+            BannedWordFilter bannedWordFilter) {
         this.dao = dao;
         this.tx = tx;
         this.messagingTemplate = messagingTemplate;
         this.profileDAO = profileDAO;
         this.ticketDAO = ticketDAO;
         this.ticketService = ticketService;
+        this.bannedWordFilter = bannedWordFilter;
+    }
+
+    BlindChatService(BlindDAO dao, TransactionTemplate tx, SimpMessagingTemplate messagingTemplate,
+            ProfileDAO profileDAO, TicketDAO ticketDAO, TicketService ticketService) {
+        this(dao, tx, messagingTemplate, profileDAO, ticketDAO, ticketService, null);
     }
 
     @PostConstruct
@@ -350,10 +361,14 @@ public class BlindChatService {
             }
         }
 
+        String filtered = bannedWordFilter != null ? bannedWordFilter.filter(text) : text;
+        boolean wasFiltered = !filtered.equals(text);
+
         BlindChatMessageDTO message = new BlindChatMessageDTO();
         message.setBlindChatRoomSeq(roomSeq);
         message.setSenderSeq(me);
-        message.setContent(text);
+        message.setContent(filtered);
+        message.setFilteredYn(wasFiltered ? "Y" : "N");
         message.setAiReplySuggestionSeq(suggestion == null ? null : suggestion.getAiReplySuggestionSeq());
         dao.insertMessage(message);   // blindChatMessageSeq 채워짐
 
@@ -365,11 +380,16 @@ public class BlindChatService {
         message.setSenderSlot(mySlot);
         message.setSentAt(room.getDbNow());
 
+        // 둘 다 GO로 이어진 상태라면 연결된 일반 채팅방(내 채팅방)에도 메시지 동기화
+        if (isContinued && room.getLinkedChatRoomSeq() != null) {
+            dao.insertLinkedChatMessage(room.getLinkedChatRoomSeq(), me, filtered, message.getSentAt());
+        }
+
         Map<String, Object> event = new HashMap<>();
         event.put("kind", "MESSAGE");
         event.put("blindChatMessageSeq", message.getBlindChatMessageSeq());
         event.put("senderSlot", mySlot);
-        event.put("content", text);
+        event.put("content", filtered);
         event.put("sentAt", message.getSentAt());
         broadcast(roomSeq, event);
 
@@ -465,6 +485,13 @@ public class BlindChatService {
             dao.insertChatParticipant(chatRoomSeq, room.getMemberSeq2(), "MEMBER");
             dao.insertChatRoomList(chatRoomSeq, room.getMemberSeq1());
             dao.insertChatRoomList(chatRoomSeq, room.getMemberSeq2());
+
+            // 그동안 블라인드 채팅방에서 나눈 대화 내역을 일반 채팅방으로 복사
+            for (BlindChatMessageDTO blindMsg : dao.selectMessages(roomSeq)) {
+                if (blindMsg.getSenderSeq() != null && blindMsg.getContent() != null) {
+                    dao.insertLinkedChatMessage(chatRoomSeq, blindMsg.getSenderSeq(), blindMsg.getContent(), blindMsg.getSentAt());
+                }
+            }
 
             dao.updateRoomFinished(roomSeq, STATUS_CONTINUED, chatRoomSeq);
             dao.updateMatchingStatus(room.getBlindMatchingSeq(), STATUS_CONTINUED);
@@ -564,6 +591,7 @@ public class BlindChatService {
     }
 
     private void populatePartnerProfile(BlindRoomStateDTO s, long partnerSeq) {
+        s.setPartnerSeq(partnerSeq);
         if (profileDAO == null) return;
         try {
             com.app.silhouette.profile.ProfileDTO basic = profileDAO.selectMemberBasicBySeq(partnerSeq);
@@ -577,6 +605,16 @@ public class BlindChatService {
                 s.setPartnerIntro(detail.getIntroduction());
                 s.setPartnerHobby(detail.getHobby());
                 s.setPartnerMbti(detail.getMbti());
+            }
+            List<com.app.silhouette.profile.ProfileImageDTO> approvedImages = profileDAO.selectApprovedProfileImages(partnerSeq);
+            if (approvedImages != null && !approvedImages.isEmpty()) {
+                com.app.silhouette.profile.ProfileImageDTO mainImg = approvedImages.stream()
+                        .sorted(java.util.Comparator.comparingInt(img -> img.getSortOrder() == null ? 99 : img.getSortOrder()))
+                        .findFirst()
+                        .orElse(approvedImages.get(0));
+                if (mainImg != null && mainImg.getFileUrl() != null && !mainImg.getFileUrl().isBlank()) {
+                    s.setPartnerProfileImage(mainImg.getFileUrl());
+                }
             }
         } catch (Exception e) {
             log.warn("블라인드 상대방 프로필 조회 실패 - partnerSeq: {}", partnerSeq, e);

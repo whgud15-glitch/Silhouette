@@ -153,7 +153,7 @@
             AI_REPLY_SUGGESTION_SEQ, FILTERED_YN, READ_AT, SENT_AT
         ) VALUES (
             #{blindChatMessageSeq}, #{blindChatRoomSeq}, #{senderSeq}, 'TEXT', #{content},
-            #{aiReplySuggestionSeq, jdbcType=NUMERIC}, 'N', NULL, LOCALTIMESTAMP
+            #{aiReplySuggestionSeq, jdbcType=NUMERIC}, #{filteredYn}, NULL, LOCALTIMESTAMP
         )
     </insert>
 
@@ -235,6 +235,16 @@
         VALUES
             (SEQ_CHAT_ROOM_LIST.NEXTVAL, #{memberSeq}, #{chatRoomSeq}, 'ACTIVE',
              0, 0, NULL, NULL, SYSDATE)
+    </insert>
+
+    <!-- 블라인드 채팅 메시지를 연결된 일반 채팅방(CHAT_MESSAGE)으로 복사/동기화 -->
+    <insert id="insertLinkedChatMessage">
+        INSERT INTO CHAT_MESSAGE
+            (CHAT_MESSAGE_SEQ, CHAT_ROOM_SEQ, SENDER_SEQ,
+             MESSAGE_TYPE, SYSTEM_EVENT_TYPE, MESSAGE_CONTENT, CREATED_AT, DELETED_YN)
+        VALUES
+            (SEQ_CHAT_MESSAGE.NEXTVAL, #{chatRoomSeq}, #{senderSeq},
+             'TEXT', NULL, #{content}, NVL(#{sentAt, jdbcType=TIMESTAMP}, SYSDATE), 'N')
     </insert>
 
     <!-- ===================================================== -->

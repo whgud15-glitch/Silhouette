@@ -14,6 +14,7 @@ public class BlindChatMessageDTO {
     private Integer sender_slot;          // 1 / 2 (내 슬롯과 같으면 내 메시지)
     private String content;
     private Long ai_reply_suggestion_seq;   // AI 추천을 골라서 보낸 경우
+    private String filtered_yn;             // 금칙어 치환 여부 (Y / N)
     private Timestamp sent_at;
 
     public BlindChatMessageDTO() {
@@ -38,6 +39,10 @@ public class BlindChatMessageDTO {
     @JsonIgnore
     public Long getAiReplySuggestionSeq() { return ai_reply_suggestion_seq; }
     public void setAiReplySuggestionSeq(Long ai_reply_suggestion_seq) { this.ai_reply_suggestion_seq = ai_reply_suggestion_seq; }
+
+    @JsonIgnore
+    public String getFilteredYn() { return filtered_yn; }
+    public void setFilteredYn(String filtered_yn) { this.filtered_yn = filtered_yn; }
 
     public Timestamp getSentAt() { return sent_at; }
     public void setSentAt(Timestamp sent_at) { this.sent_at = sent_at; }
