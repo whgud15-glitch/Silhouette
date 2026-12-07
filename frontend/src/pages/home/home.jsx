@@ -4,23 +4,18 @@ import { useNavigate } from 'react-router-dom';
 import useAuthStore from '../../stores/useAuthStore';
 import styles from './home.module.css';
 import {
-  startIdealMatch,
-  getIdealMatchStatus,
-  cancelIdealMatch,
   getIdealTicket,
   getNearbyMembers
 } from '../../api/matching';
 import { getLiveList } from '../../api/live';
 import { getMyProfile } from '../../api/profile';
 import Client from '../../api/client';
-import { wsUrl } from '../../api/ws';
 import MemberProfileModal from '../memberProfileModal/memberProfileModal';
-import MatchQueueOverlay from './components/MatchQueueOverlay';
 import MainNav from '../../components/MainNav/MainNav';
 import FriendChatBody from '../../components/FriendChat/FriendChatBody';
 import Chatting from '../chatting/chatting';
 import useFriendChat from '../../components/FriendChat/useFriendChat';
-import { Client as StompClient } from '@stomp/stompjs';
+import useMatchQueue from '../../components/MatchQueue/useMatchQueue';
 import toast from '../../utils/toast';
 
 // 히어로 인기 프로필 목데이터 (예시 표시용)
@@ -229,16 +224,20 @@ const getEmptyMatchingItems = (basic, profile) => {
 };
 
 function Home() {
-  const { token, id } = useAuthStore();
+  const { token } = useAuthStore();
   const navi = useNavigate();
 
-  const [stompClient, setStompClient] = useState(null);
-
-  // 매칭 상태
-  const [isBlindMatching, setIsBlindMatching] = useState(false);
-  const [waitingBlindUsers, setWaitingBlindUsers] = useState(1004);
-  const [isIdealMatching, setIsIdealMatching] = useState(false);
-  const [waitingIdealUsers, setWaitingIdealUsers] = useState(556);
+  // 전역 매칭 대기열 상태 (페이지 이동 시에도 유지)
+  const {
+    isBlindMatching,
+    isIdealMatching,
+    waitingBlindUsers,
+    waitingIdealUsers,
+    startBlindMatch,
+    cancelBlindMatch,
+    startIdealMatchQueue,
+    cancelIdealMatchQueue
+  } = useMatchQueue();
 
   // 이상형 매칭 잔여 매칭권 { dailyLimit, dailyUsed, dailyRemaining, paidTickets }
   const [idealTicket, setIdealTicket] = useState(null);
@@ -290,6 +289,7 @@ function Home() {
 
   // 로그인 및 첫 접속 시 긴급 점검 모드(matchingEnabled === false) 여부 확인 후 공지 모달 팝업
   useEffect(() => {
+    if (!token) return;
     const dismissed = sessionStorage.getItem('silhouette_maint_dismissed');
     if (dismissed === 'true') return;
 
@@ -322,20 +322,6 @@ function Home() {
       setPreviewProfile(item);
     }
   }, []);
-
-  // 실시간 매칭 오버레이 (경과 시간)
-  const isMatchingNow = isBlindMatching || isIdealMatching;
-  const [matchSeconds, setMatchSeconds] = useState(0);
-
-  useEffect(() => {
-    if (!isMatchingNow) return undefined;
-    const timer = setInterval(() => setMatchSeconds((prev) => prev + 1), 1000);
-    // 매칭이 끝나면(또는 화면을 벗어나면) 경과 시간 초기화
-    return () => {
-      clearInterval(timer);
-      setMatchSeconds(0);
-    };
-  }, [isMatchingNow]);
 
   // 친구 번호 Set (내 주변 매칭에서 친구 여부 판별)
   const friendSeqSet = useMemo(() => {
@@ -438,89 +424,37 @@ function Home() {
     };
   }, [token]);
 
-  // 실시간 접속 대기 인원 변동 시뮬레이션
+  // 메인 화면 진입 시 잔여 매칭권 조회 및 전역 이벤트 연동
   useEffect(() => {
-    const interval = setInterval(() => {
-      setWaitingBlindUsers((prev) => prev + Math.floor(Math.random() * 5) - 2);
-      setWaitingIdealUsers((prev) => prev + Math.floor(Math.random() * 3) - 1);
-    }, 3500);
-
-    return () => clearInterval(interval);
-  }, []);
-
-  // 대기 중인지 확인
-  const isIdealWaitingRef = useRef(false);
-
-  // 블라인드 매칭 대기 중인지 확인
-  const isBlindWaitingRef = useRef(false);
-
-  // 메인 화면 진입 시 잔여 매칭권 조회
-  useEffect(() => {
-    if (!token) return;
+    if (!token) return undefined;
     loadIdealTicket();
+
+    const handleTicketRefresh = () => loadIdealTicket();
+    const handleBlindNoTicket = () => {
+      setMatchLimitModal({
+        isOpen: true,
+        type: 'NO_TICKET',
+        target: 'BLIND',
+        ticketBalance: 0
+      });
+    };
+
+    window.addEventListener('silhouette-ticket-updated', handleTicketRefresh);
+    window.addEventListener('silhouette-blind-no-ticket', handleBlindNoTicket);
+    return () => {
+      window.removeEventListener('silhouette-ticket-updated', handleTicketRefresh);
+      window.removeEventListener('silhouette-blind-no-ticket', handleBlindNoTicket);
+    };
   }, [token, loadIdealTicket]);
 
-  // 매칭권이 없을 때 안내 + 구매 페이지 이동
-  const askBuyTicket = useCallback(
-    (message) => {
-      loadIdealTicket();
-      if (window.confirm(`${message}\n\n매칭권 구매 페이지로 이동할까요?`)) {
-        navi('/ticket');
-      }
-    },
-    [loadIdealTicket, navi]
-  );
-
-  // 이상형 매칭 성공
-  const handleIdealMatched = useCallback(
-    (result) => {
-      isIdealWaitingRef.current = false;
-      setIsIdealMatching(false);
-      navi(`/chatting/${result.chatRoomSeq}`);
-    },
-    [navi]
-  );
-
-  // 이상형 매칭 실제 신청 로직
-  const executeIdealMatch = async () => {
-    try {
-      const { data } = await startIdealMatch();
-
-      if (data.status === 'MATCHED') {
-        handleIdealMatched(data);
-      } else {
-        isIdealWaitingRef.current = true;
-        setIsIdealMatching(true);
-      }
-    } catch (error) {
-      const data = error.response?.data;
-      const message =
-        typeof data === 'string'
-          ? data
-          : data?.message || '매칭 신청 중 오류가 발생했어요.';
-      toast.error(message);
-
-      // 402: 오늘 무료 횟수와 구매 매칭권을 모두 사용함
-      if (error.response?.status === 402) {
-        askBuyTicket(message);
-        return;
-      }
-    }
+  // 이상형 매칭 실제 신청 로직 (전역 MatchQueueProvider 위임)
+  const executeIdealMatch = () => {
+    startIdealMatchQueue();
   };
 
-  // 블라인드 매칭 실제 신청 로직
+  // 블라인드 매칭 실제 신청 로직 (전역 MatchQueueProvider 위임)
   const executeBlindMatch = () => {
-    isBlindWaitingRef.current = true;
-    setIsBlindMatching(true);
-
-    if (stompClient && stompClient.connected) {
-      stompClient.publish({
-        destination: '/pub/match/join',
-        body: '{}'
-      });
-    } else {
-      console.warn('STOMP 소켓이 아직 연결되지 않았습니다. 연결 후 자동으로 매칭을 요청합니다.');
-    }
+    startBlindMatch();
   };
 
   // 블라인드 매칭 시작 (서버 상태 확인 & 점검/이용권 체크 후 신청, 이용권은 매칭 성사 시 서버에서 차감)
@@ -630,194 +564,19 @@ function Home() {
     navi('/mypage');
   };
 
-  // 대기 중일 때 3초마다 매칭 여부 확인
-  useEffect(() => {
-    if (!isIdealMatching) return;
-
-    let stopped = false;
-
-    const timer = setInterval(async () => {
-      try {
-        const { data } = await getIdealMatchStatus();
-
-        if (stopped) return;
-
-        if (data.status === 'MATCHED') {
-          stopped = true;
-          clearInterval(timer);
-          handleIdealMatched(data);
-        } else if (data.status === 'NO_TICKET') {
-          stopped = true;
-          clearInterval(timer);
-          isIdealWaitingRef.current = false;
-          setIsIdealMatching(false);
-          askBuyTicket('매칭권이 없어 매칭 대기가 종료됐어요.');
-        } else if (data.status === 'IDLE') {
-          stopped = true;
-          clearInterval(timer);
-          isIdealWaitingRef.current = false;
-          setIsIdealMatching(false);
-          loadIdealTicket();
-          toast.warning('연결이 오래 끊겨 매칭 대기가 취소됐어요. 다시 신청해 주세요.');
-        }
-      } catch {
-        // 일시적인 오류는 다음 주기에 다시 확인
-      }
-    }, 3000);
-
-    return () => {
-      stopped = true;
-      clearInterval(timer);
-    };
-  }, [isIdealMatching, handleIdealMatched, askBuyTicket, loadIdealTicket]);
-
-  // 대기 중에 창을 닫거나 새로고침하면 대기 취소
-  useEffect(() => {
-    if (!isIdealMatching) return;
-
-    const cancelOnUnload = () => {
-      fetch(`${Client.defaults.baseURL}/matching/ideal/cancel`, {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${sessionStorage.getItem('token')}`
-        },
-        keepalive: true
-      });
-    };
-
-    window.addEventListener('beforeunload', cancelOnUnload);
-
-    return () => window.removeEventListener('beforeunload', cancelOnUnload);
-  }, [isIdealMatching]);
-
-  // 대기 중에 다른 메뉴로 이동하면 대기 취소
-  useEffect(() => {
-    return () => {
-      if (isIdealWaitingRef.current) {
-        cancelIdealMatch().catch(() => { });
-      }
-    };
-  }, []);
-
-  // 이상형 매칭 대기 취소
-  const handleIdealCancel = async () => {
-    try {
-      await cancelIdealMatch();
-
-      isIdealWaitingRef.current = false;
-      setIsIdealMatching(false);
-    } catch (error) {
-      if (error.response?.status === 409) {
-        try {
-          const { data } = await getIdealMatchStatus();
-
-          if (data.status === 'MATCHED') {
-            handleIdealMatched(data);
-            return;
-          }
-        } catch {
-          // 공통 처리로 넘어감
-        }
-      }
-
-      isIdealWaitingRef.current = false;
-      setIsIdealMatching(false);
-      toast.error(error.response?.data || '취소 중 오류가 발생했어요.');
-    }
+  // 이상형 매칭 대기 취소 (전역 MatchQueueProvider 위임)
+  const handleIdealCancel = () => {
+    cancelIdealMatchQueue();
   };
-
-  // 블라인드 매칭 STOMP 연결
-  useEffect(() => {
-    if (!token) return;
-
-    const brokerURL = wsUrl('/blind');
-
-    const client = new StompClient({
-      brokerURL: brokerURL,
-      connectHeaders: {
-        Authorization: `Bearer ${token}`
-      },
-      reconnectDelay: 5000,
-      debug: (str) => {
-        console.log('[STOMP]:', str);
-      },
-      onConnect: () => {
-        console.log('STOMP Connected to', brokerURL);
-
-        if (id) {
-          client.subscribe(`/sub/user/${id}/match`, (message) => {
-            try {
-              const response = JSON.parse(message.body);
-
-              if (response.status === 'MATCHED' && response.roomSeq) {
-                isBlindWaitingRef.current = false;
-                setIsBlindMatching(false);
-                navi(`/chat/${response.roomSeq}`);
-              } else if (response.status === 'MAINTENANCE') {
-                isBlindWaitingRef.current = false;
-                setIsBlindMatching(false);
-                toast.error(response.message || '현재 블라인드 매칭 시스템 점검 중입니다.');
-              } else if (response.status === 'BUSY') {
-                // 이상형 매칭이 진행 중이라 블라인드 매칭을 같이 할 수 없음 (서버 확인)
-                isBlindWaitingRef.current = false;
-                setIsBlindMatching(false);
-                toast.warning(response.message || '이상형 매칭이 진행 중이에요. 이상형 매칭을 먼저 취소해 주세요.');
-              } else if (response.status === 'NO_TICKET') {
-                isBlindWaitingRef.current = false;
-                setIsBlindMatching(false);
-                toast.error(response.message || '오늘 무료 매칭을 모두 사용했습니다. 이용권을 구매해 주세요.');
-                setMatchLimitModal({
-                  isOpen: true,
-                  type: 'NO_TICKET',
-                  target: 'BLIND',
-                  ticketBalance: 0
-                });
-              }
-            } catch (err) {
-              console.error('응답 메시지 파싱 에러:', err);
-            }
-          });
-
-          if (isBlindWaitingRef.current) {
-            client.publish({
-              destination: '/pub/match/join',
-              body: '{}'
-            });
-          }
-        }
-      },
-      onStompError: (frame) => {
-        console.error('STOMP Broker Error:', frame.headers['message'], frame.body);
-      },
-      onWebSocketError: (error) => {
-        console.error('WebSocket Error:', error);
-      }
-    });
-
-    client.activate();
-    setStompClient(client);
-
-    return () => {
-      client.deactivate();
-    };
-  }, [token, id, navi]);
 
   // 블라인드 매칭 신청 버튼 클릭
   const handleBlindMatching = () => {
     handleBlindStart();
   };
 
-  // 블라인드 매칭 취소
+  // 블라인드 매칭 취소 (전역 MatchQueueProvider 위임)
   const handleCancelBlindMatching = () => {
-    isBlindWaitingRef.current = false;
-    setIsBlindMatching(false);
-
-    if (stompClient && stompClient.connected) {
-      stompClient.publish({
-        destination: '/pub/match/cancel',
-        body: '{}'
-      });
-    }
+    cancelBlindMatch();
   };
 
   // 내 주변 추천 불러오기
@@ -974,18 +733,6 @@ function Home() {
           </div>
         </div>
       </section>
-
-      {/* 실시간 매칭 큐 오버레이 */}
-      {isMatchingNow && (
-        <MatchQueueOverlay
-          isBlindMatching={isBlindMatching}
-          isIdealMatching={isIdealMatching}
-          matchSeconds={matchSeconds}
-          waitingBlindUsers={waitingBlindUsers}
-          waitingIdealUsers={waitingIdealUsers}
-          onCancel={isIdealMatching ? handleIdealCancel : handleCancelBlindMatching}
-        />
-      )}
 
       {/* 상단 메뉴 */}
       <div className={styles.topNav}>

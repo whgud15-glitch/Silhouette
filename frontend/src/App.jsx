@@ -30,6 +30,7 @@ import Ticket from './pages/ticket/ticket';
 
 import Onboarding from './pages/onboarding/onboarding';
 import BlindChatting from './pages/blindChatting/blindChatting';
+import RequireAuth from './components/RequireAuth';
 import { Toaster } from 'sonner';
 import './utils/toast';
 
@@ -65,21 +66,25 @@ function App() {
           <Route path="faq" element={<PostList boardType="faq" />} />
           <Route path="qna" element={<PostList boardType="qna" />} />
 
-          {/* 작성 / 수정 */}
-          <Route path="free/write" element={<PostWrite writeType="free" />} />
-          <Route path="free/edit/:id" element={<PostWrite writeType="free" />} />
-          <Route path="anon/write" element={<PostWrite writeType="anon" />} />
-          <Route path="anon/edit/:id" element={<PostWrite writeType="anon" />} />
-          <Route path="notice/write" element={<PostWrite writeType="notice" />} />
-          <Route path="notice/edit/:id" element={<PostWrite writeType="notice" />} />   {/* 공지 수정 */}
-          <Route path="faq/write" element={<FaqWrite />} />                             {/* FAQ 작성 */}
-          <Route path="faq/edit/:id" element={<FaqWrite />} />                          {/* FAQ 수정 */}
-          <Route path="qna/write" element={<QnaWrite />} />                             {/* Q&A 작성 */}
-          <Route path="qna/edit/:id" element={<QnaWrite />} />                          {/* Q&A 수정 */}
-          <Route path="write/:type" element={<PostWrite />} />
+          {/* 로그인 필수: 작성 / 수정 / 게시글 상세 (토큰 검사 후 미인증 시 /login 이동) */}
+          <Route element={<RequireAuth />}>
+            {/* 작성 / 수정 */}
+            <Route path="free/write" element={<PostWrite writeType="free" />} />
+            <Route path="free/edit/:id" element={<PostWrite writeType="free" />} />
+            <Route path="anon/write" element={<PostWrite writeType="anon" />} />
+            <Route path="anon/edit/:id" element={<PostWrite writeType="anon" />} />
+            <Route path="notice/write" element={<PostWrite writeType="notice" />} />
+            <Route path="notice/edit/:id" element={<PostWrite writeType="notice" />} />   {/* 공지 수정 */}
+            <Route path="faq/write" element={<FaqWrite />} />                             {/* FAQ 작성 */}
+            <Route path="faq/edit/:id" element={<FaqWrite />} />                          {/* FAQ 수정 */}
+            <Route path="qna/write" element={<QnaWrite />} />                             {/* Q&A 작성 */}
+            <Route path="qna/edit/:id" element={<QnaWrite />} />                          {/* Q&A 수정 */}
+            <Route path="write/:type" element={<PostWrite />} />
 
-          {/* 상세 */}
-          <Route path="detail/:id" element={<PostDetail />} />            {/* 자유 · 익명 */}
+            {/* 상세 */}
+            <Route path="detail/:id" element={<PostDetail />} />            {/* 자유 · 익명 */}
+          </Route>
+
           <Route path="notice/:id" element={<NoticeDetail />} />          {/* 공지사항 */}
           <Route path="qna/:id" element={<QnaDetail />} />                {/* Q&A */}
           {/* FAQ는 상세 페이지 없음 (목록에서 펼쳐서 봄) */}

@@ -39,7 +39,8 @@ const defaultCategory = (type) =>
 function PostWrite({ writeType = 'free' }) {
     const navigate = useNavigate();
     const params = useParams();
-    const { id, token } = useAuthStore();       // id = 로그인 아이디
+    const { id, token, logout } = useAuthStore();       // id = 로그인 아이디
+    const activeToken = token && sessionStorage.getItem('token') ? token : null;
     const type = params.type || writeType;
 
     const isAnon = type === 'anon';
@@ -53,15 +54,16 @@ function PostWrite({ writeType = 'free' }) {
 
     // 로그인 안 했으면 로그인 페이지로
     useEffect(() => {
-        if (!token) {
-            toast.warning('로그인이 필요한 서비스입니다.');
-            navigate('/login');
+        if (!activeToken) {
+            if (token) logout();
+            toast.warning('로그인이 필요한 서비스입니다.', { id: 'require-auth' });
+            navigate('/login', { replace: true });
         }
-    }, [token, navigate]);
+    }, [activeToken, token, logout, navigate]);
 
     // ✅ 공지사항은 관리자만 (서버에서도 막지만, 화면 진입부터 차단)
     useEffect(() => {
-        if (!isNotice || !token) return;
+        if (!isNotice || !activeToken) return;
         let cancelled = false;
         Client.get('/api/members/me/role')
             .then((res) => {
@@ -69,12 +71,18 @@ function PostWrite({ writeType = 'free' }) {
                 toast.error('관리자만 공지사항을 작성할 수 있습니다.');
                 navigate('/post/notice', { replace: true });
             })
-            .catch(() => {
+            .catch((err) => {
                 if (cancelled) return;
+                if (err.response?.status === 401) {
+                    logout();
+                    toast.warning('로그인이 필요합니다.', { id: 'require-auth' });
+                    navigate('/login', { replace: true });
+                    return;
+                }
                 navigate('/post/notice', { replace: true });
             });
         return () => { cancelled = true; };
-    }, [isNotice, token, navigate]);
+    }, [isNotice, activeToken, logout, navigate]);
 
     // 입력값
     const [form, setForm] = useState({
@@ -95,7 +103,7 @@ function PostWrite({ writeType = 'free' }) {
     const [loading, setLoading] = useState(isEdit);
 
     useEffect(() => {
-        if (!isEdit || !token || !id) return;
+        if (!isEdit || !activeToken || !id) return;
         let cancelled = false;
 
         // ✅ 공지: 관리자용 수정 조회 / 자유·익명: 본인 글 수정 조회
@@ -134,9 +142,14 @@ function PostWrite({ writeType = 'free' }) {
             .catch((err) => {
                 if (cancelled) return;
                 const status = err.response?.status;
+                if (status === 401) {
+                    logout();
+                    toast.error('로그인이 필요합니다.', { id: 'require-auth' });
+                    navigate('/login', { replace: true });
+                    return;
+                }
                 if (status === 403) toast.error(isNotice ? '관리자만 수정할 수 있습니다.' : '본인 글만 수정할 수 있습니다.');
                 else if (status === 404) toast.error('게시글을 찾을 수 없습니다.');
-                else if (status === 401) toast.error('로그인이 필요합니다.');
                 else { console.error(err); toast.error('게시글을 불러오지 못했습니다.'); }
                 navigate(isNotice ? `/post/notice/${postSeq}` : `/post/detail/${postSeq}`, { replace: true });
             })
@@ -145,7 +158,7 @@ function PostWrite({ writeType = 'free' }) {
             });
 
         return () => { cancelled = true; };
-    }, [isEdit, isNotice, postSeq, id, token, type, navigate]);
+    }, [isEdit, isNotice, postSeq, id, activeToken, type, logout, navigate]);
 
     // 첨부파일: { file, previewUrl }
     const [files, setFiles] = useState([]);
@@ -216,7 +229,7 @@ function PostWrite({ writeType = 'free' }) {
         } catch (err) {
             const status = err.response?.status;
             if (status === 403) toast.error('관리자만 작성할 수 있습니다.');
-            else if (status === 401) { toast.error('로그인이 필요합니다.'); navigate('/login'); }
+            else if (status === 401) { logout(); toast.error('로그인이 필요합니다.', { id: 'require-auth' }); navigate('/login', { replace: true }); }
             else if (status === 400) toast.error(`제목은 ${limit.title}자, 내용은 ${limit.content}자 이내로 입력해 주세요.`);
             else if (status === 404) toast.error('공지사항을 찾을 수 없습니다.');
             else { console.error(err); toast.error('공지사항 저장 중 오류가 발생하였습니다.'); }
@@ -256,7 +269,7 @@ function PostWrite({ writeType = 'free' }) {
                 if (status === 403) toast.error('본인 글만 수정할 수 있습니다.');
                 else if (status === 404) toast.error('게시글을 찾을 수 없습니다.');
                 else if (status === 400) toast.error('카테고리·제목·내용을 다시 확인해 주세요.');
-                else if (status === 401) { toast.error('로그인이 필요합니다.'); navigate('/login'); }
+                else if (status === 401) { logout(); toast.error('로그인이 필요합니다.', { id: 'require-auth' }); navigate('/login', { replace: true }); }
                 else { console.error(err); toast.error('게시글 수정 중 오류가 발생하였습니다.'); }
             }
             return;
@@ -280,8 +293,9 @@ function PostWrite({ writeType = 'free' }) {
                 console.error(err);
                 const status = err.response?.status;
                 if (status === 401) {
-                    toast.error('로그인 정보가 없습니다. 다시 로그인해 주세요.');
-                    navigate('/login');
+                    logout();
+                    toast.error('로그인 정보가 없습니다. 다시 로그인해 주세요.', { id: 'require-auth' });
+                    navigate('/login', { replace: true });
                 } else if (status === 400) {
                     toast.error('카테고리·제목·내용을 다시 확인해 주세요.');
                 } else {
@@ -315,6 +329,10 @@ function PostWrite({ writeType = 'free' }) {
         : isNotice ? '공지사항'
         : type === 'qna' ? '1:1 Q&A'
         : '자유 게시판';
+
+    if (!activeToken) {
+        return null;
+    }
 
     if (loading) {
         return <div className={styles.writeCard}>게시글을 불러오는 중...</div>;

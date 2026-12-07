@@ -462,6 +462,8 @@ export default function FriendChatBody({ onOpenProfile, onOpenRoom, hidden = fal
                     ? styles.roomLabelIdeal
                     : styles.roomLabelNormal;
 
+                  const unreadCount = Number(room.unread_count ?? room.unreadCount ?? 0);
+
                   return (
                     <button
                       type="button"
@@ -473,16 +475,22 @@ export default function FriendChatBody({ onOpenProfile, onOpenRoom, hidden = fal
                         <strong>{room.room_name || room.partner_nick || '채팅방'}</strong>
 
                         <div className={styles.sidebarRoomRight}>
-                          {room.unread_count > 0 && (
-                            <span className={styles.sidebarUnread}>{room.unread_count}</span>
-                          )}
                           <span className={`${styles.roomTypeLabel} ${roomLabelClass}`}>
                             {roomLabel}
                           </span>
                         </div>
                       </div>
 
-                      <span>{room.last_message || '대화를 시작해보세요.'}</span>
+                      <div className={styles.sidebarRoomBottom}>
+                        <span className={styles.sidebarLastMessage}>
+                          {room.last_message || '대화를 시작해보세요.'}
+                        </span>
+                        {unreadCount > 0 && (
+                          <span className={styles.sidebarUnread}>
+                            {unreadCount > 99 ? '99+' : unreadCount}
+                          </span>
+                        )}
+                      </div>
                     </button>
                   );
                 })}

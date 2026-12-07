@@ -43,11 +43,11 @@ Silhouette 백엔드(Spring Boot)가 제공하는 **REST API**, **WebSocket(STOM
 |---|---|---|
 | 로컬 개발 | `http://localhost:5173` | `http://localhost` (80 포트) |
 | 같은 네트워크 팀원 PC | `http://<내 IP>:5173` | `http://<내 IP>` |
-| 배포 | Firebase Hosting | `.env.production`의 `VITE_API_BASE_URL` |
+| 배포 | `https://silhouette.love` (Firebase Hosting) | `https://dev1.silhouette.love` (GCP Compute Engine + Nginx, `.env.production`의 `VITE_API_BASE_URL`) |
 
 - 프론트엔드는 서버 주소를 `frontend/src/api/client.js`(REST)와 `frontend/src/api/ws.js`(WebSocket)에서만 만듭니다.
 - `VITE_API_BASE_URL`이 없으면 페이지를 연 주소의 호스트로 요청합니다. (`http` → `ws`, `https` → `wss`)
-- CORS·WebSocket 허용 주소는 `app.cors.allowed-origins`로 바꿀 수 있습니다. 기본값은 `localhost`, `127.0.0.1`, `10.*`, `192.168.*`의 5173 포트와 Firebase Hosting 주소입니다.
+- CORS·WebSocket 허용 주소는 `app.cors.allowed-origins`로 바꿀 수 있습니다. 기본값은 `localhost`, `127.0.0.1`, `10.*`, `192.168.*`의 5173 포트와 Firebase Hosting 주소, `https://silhouette.love`입니다. 빈 값으로 두면 모든 주소가 막히므로, 기본값을 쓰려면 줄을 지웁니다.
 - 요청 본문은 `application/json`, 파일 업로드는 `multipart/form-data`를 사용합니다.
 
 ### 1.2. 인증 (JWT)
@@ -70,7 +70,7 @@ Silhouette 백엔드(Spring Boot)가 제공하는 **REST API**, **WebSocket(STOM
 | `/api/livekit/webhook` (LiveKit 서명으로 따로 검증) |
 | `/chat`, `/blind`, `/live` (STOMP 핸드셰이크, `CONNECT` 프레임에서 토큰 확인) |
 
-- 관리자 전용 API는 토큰의 회원 권한이 `ADMIN`이 아니면 `403`을 반환합니다.
+- 관리자 전용 API는 토큰의 회원을 DB에서 조회해 권한(`MEMBER.ROLE`)이 `ROLE_ADMIN`이 아니면 `403`을 반환합니다.
 - 서버는 화면이 보낸 `loginId`를 믿지 않고 **항상 토큰에서 회원을 꺼냅니다.**
 
 이 문서의 **인증** 열은 다음을 뜻합니다.
@@ -122,11 +122,14 @@ Jackson은 **getter 이름**으로 JSON 키를 만들기 때문에, 대부분의
 |---|---|
 | `400` | 필수값 누락, 형식 오류, 비즈니스 규칙 위반 |
 | `401` | 토큰 없음, 만료, 위조 |
+| `402` | 무료 이상형 매칭 횟수와 이용권이 모두 없음 |
 | `403` | 권한 없음 (관리자 전용, 남의 글·방 접근, 정지·탈퇴 계정 로그인) |
 | `404` | 대상 없음 |
 | `409` | 중복 (닉네임, 이미 등록한 프로필, 이미 처리한 결제 등) |
+| `429` | 요청 제한 (외모 테스트 주 1회, AI 추천 답변 등) |
 | `502` | 외부 결제 서버(PortOne) 조회 실패 |
 | `503` | AI 서버 미설정·미가동 |
+| `504` | AI 추천 답변 응답 시간 초과 |
 
 ---
 
@@ -196,7 +199,7 @@ Jackson은 **getter 이름**으로 JSON 키를 만들기 때문에, 대부분의
 로그인 응답:
 
 ```json
-{ "token": "eyJhbGciOi...", "id": "silhouette01", "role": "USER" }
+{ "token": "eyJhbGciOi...", "id": "silhouette01", "role": "ROLE_USER" }
 ```
 
 - 아이디·비밀번호가 틀리면 `401`, 탈퇴(`WITHDRAWN`)·정지(`SUSPENDED`) 계정이면 `403`을 반환합니다.
@@ -252,8 +255,9 @@ Jackson은 **getter 이름**으로 JSON 키를 만들기 때문에, 대부분의
 { "status": "MATCHED", "partnerSeq": 21, "idealMatchingSeq": 5, "chatRoomSeq": 33, "score": 87.5 }
 ```
 
-- `status`: `WAITING`(상대 대기 중) / `MATCHED`(매칭 성공) / `IDLE`(대기열에 없음)
-- 매칭 스케줄러가 10초마다 대기열을 돌며, 내 이상형 조건과 상대 이상형 조건을 서로 비교한 점수로 짝을 정합니다.
+- `status`: `WAITING`(상대 대기 중) / `MATCHED`(매칭 성공) / `IDLE`(대기열에 없음) / `NO_TICKET`(대기 중 무료 횟수·이용권이 없어져 대기 종료)
+- 신청할 때와 대기 중 상태를 확인할 때(3초마다) 후보를 찾습니다. 내 이상형 조건과 상대 이상형 조건을 서로 비교한 상호 점수가 기준점 이상이면 매칭됩니다.
+- `IdealMatchingScheduler`는 10초마다 실행되며, 90초 넘게 상태 확인이 없는 대기자를 대기열에서 뺍니다.
 - `/matching/nearby` 응답은 `{ myRegion, members: [...] }`이며, 각 회원의 `nearRank`는 `1`(같은 시·군·구), `2`(같은 시·도), `3`(다른 지역)입니다.
 
 ### 3.5. 블라인드 매칭 · 블라인드 채팅
@@ -365,8 +369,8 @@ Jackson은 **getter 이름**으로 JSON 키를 만들기 때문에, 대부분의
 - `category`: `TALK`, `MUKBANG`, `MUSIC`, `TRAVEL`, `STUDY`, `ETC`
 - `token`, `url`로 프론트가 LiveKit Cloud에 직접 연결합니다. 방송자는 송출 권한, 시청자는 시청 권한만 받습니다.
 - 동시 시청자는 `live.max-viewers`(기본 50명)로 제한합니다.
-- 웹훅은 `participant_joined`, `participant_left` 이벤트로 시청자 수와 입장·퇴장 안내를 갱신합니다. `LiveScheduler`가 10초마다 연결이 끊긴 방송을 정리합니다.
-- 방송이 끝나면 `/sub/live/{liveRoomSeq}`로 `type: "END"` 메시지를 보냅니다. (`endedBy`: `HOST` / `TIMEOUT` / `ADMIN`)
+- 웹훅은 `participant_joined`, `participant_left` 이벤트로 시청 기록을 갱신하고 입장·퇴장 안내를 보냅니다. 시청자 수는 방송 화면이 15초마다 방송 상세 API로 조회합니다. `LiveScheduler`가 10초마다 연결이 끊긴 방송을 정리합니다.
+- 방송이 끝나면 `/sub/live/{liveRoomSeq}`로 `type: "END"` 메시지를 보냅니다. 종료 주체는 `content`에 담습니다. (`HOST` / `TIMEOUT` / `ADMIN`)
 
 ### 3.10. 이용권 · 결제
 
@@ -536,6 +540,8 @@ PortOne(V2) 결제창으로 결제하고, 서버가 PortOne API로 결제 금액
 
 #### 금칙어 · 프로필 사진 심사
 
+금칙어(`BANNED_WORD`)는 게시글·댓글에 적용됩니다. 라이브 채팅은 `FILTER_WORD` 테이블을 따로 씁니다.
+
 | Method | Endpoint | 설명 | 요청 |
 |---|---|---|---|
 | `GET` | `/api/admin/banned-words` | 금칙어 목록 | - |
@@ -569,7 +575,7 @@ PortOne(V2) 결제창으로 결제하고, 서버가 PortOne API로 결제 금액
 | **PortOne V2** | 이용권 결제·환불 | 프론트 `@portone/browser-sdk` 결제창 / 서버 `api.portone.io` 결제 조회·취소 | `portone.api-secret` (서버), `VITE_PORTONE_STORE_ID`, `VITE_PORTONE_CHANNEL_KEY` (프론트) |
 | **Solapi** | 휴대폰 인증번호 SMS (회원가입, 아이디·비밀번호 찾기) | `net.nurigo:sdk` | `solapi.api-key`, `solapi.api-secret`, `solapi.sender` |
 | **Sightengine** | 프로필 사진 AI 생성 이미지 탐지 (`genai` 모델) | `RestTemplate` 멀티파트 / URL 검사 | `sightengine.api.url`, `sightengine.api.user`, `sightengine.api.secret` |
-| **AI 외모 분석 서버** | 동일 인물 확인, 외모 점수 산출 | `RestClient`로 `{ai.server.url}/predict` 호출 (별도 Python 서버) | `ai.server.url` |
+| **AI 외모 분석 서버** | 동일 인물 확인, 외모 점수 산출 | `RestClient`로 `{ai.server.url}/predict` 호출 (GCP에서 실행하는 별도 Python 서버) | `ai.server.url` |
 | **카카오(다음) 우편번호** | 회원가입·마이페이지 주소 검색 → 내 주변 추천에 사용 | 프론트에서 스크립트 로드, 키 불필요 | - |
 
 ### LiveKit 웹훅 등록
@@ -580,4 +586,4 @@ LiveKit Cloud는 `localhost`로 웹훅을 보낼 수 없습니다. 로컬에서 
 2. LiveKit Cloud → Settings → Webhooks에 `https://<ngrok 주소>/api/livekit/webhook` 등록 (서명 키 = `livekit.api-key`)
 3. 시청자로 입장했을 때 서버 콘솔에 `LiveKit webhook 수신`이 찍히면 정상
 
-배포 서버에서는 ngrok 없이 배포 주소로 등록합니다.
+배포 서버에서는 ngrok 없이 `https://dev1.silhouette.love/api/livekit/webhook`으로 등록합니다.

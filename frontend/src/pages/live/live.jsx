@@ -6,12 +6,12 @@ import { getLiveDetail, joinLive, resumeLive, startLive } from '../../api/live';
 import { errorMessage } from './liveConstants';
 import LiveLobby from './liveLobby';
 import LiveRoom from './liveRoom';
+import { toast } from '../../utils/toast';
 
 function Live() {
   const id = useAuthStore((state) => state.id);
   const [conn, setConn] = useState(null); // { token, url, liveRoomSeq, myMemberSeq, room }
   const [isHost, setIsHost] = useState(false);
-  const [notice, setNotice] = useState('');
 
   // 로그인 안 했으면 로그인 페이지로
   if (!id) {
@@ -27,7 +27,6 @@ function Live() {
     } catch {
       // 상세 조회 실패해도 방송은 진행
     }
-    setNotice('');
     setIsHost(true);
     setConn({ ...data, room });
   };
@@ -35,11 +34,10 @@ function Live() {
   const handleWatch = async (liveRoomSeq) => {
     try {
       const { data } = await joinLive(liveRoomSeq);
-      setNotice('');
-      setIsHost(false);
+        setIsHost(false);
       setConn({ ...data, liveRoomSeq: data.room.liveRoomSeq });
     } catch (e) {
-      setNotice(errorMessage(e, '방송에 입장하지 못했어요.'));
+      toast.error(errorMessage(e, '방송에 입장하지 못했어요.'));
     }
   };
 
@@ -47,22 +45,23 @@ function Live() {
   const handleResume = async (liveRoomSeq) => {
     try {
       const { data } = await resumeLive(liveRoomSeq);
-      setNotice('');
-      setIsHost(true);
+        setIsHost(true);
       setConn(data);
     } catch (e) {
-      setNotice(errorMessage(e, '방송에 다시 들어가지 못했어요.'));
+      toast.error(errorMessage(e, '방송에 다시 들어가지 못했어요.'));
     }
   };
 
-  const handleLeave = (text) => {
+  // 방송 화면을 떠날 때 안내는 페이지 대신 알림(토스트)으로 표시
+  // type: success | info | warning | error
+  const handleLeave = (text, type = 'info') => {
     setConn(null);
     setIsHost(false);
-    setNotice(text);
+    if (text) toast[type](text, { id: 'live-leave' });
   };
 
   if (!conn) {
-    return <LiveLobby myId={id} notice={notice} onStart={handleStart} onWatch={handleWatch} onResume={handleResume} />;
+    return <LiveLobby myId={id} onStart={handleStart} onWatch={handleWatch} onResume={handleResume} />;
   }
   return <LiveRoom key={conn.liveRoomSeq} conn={conn} isHost={isHost} onLeave={handleLeave} />;
 }

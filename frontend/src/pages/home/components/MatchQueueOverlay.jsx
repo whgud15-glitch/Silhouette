@@ -70,10 +70,22 @@ export default function MatchQueueOverlay({
   matchSeconds = 0,
   waitingBlindUsers = 24,
   waitingIdealUsers = 18,
+  isMinimized: controlledMinimized,
+  onChangeMinimized,
+  dockMode = 'home',
   onCancel
 }) {
   // 모달 상태: false(기본 팝업 모달 열림) | true(우측 하단 미니 플로팅 알약으로 최소화)
-  const [isMinimized, setIsMinimized] = useState(false);
+  const [localMinimized, setLocalMinimized] = useState(false);
+  const isMinimized =
+    typeof controlledMinimized === 'boolean' ? controlledMinimized : localMinimized;
+  const setIsMinimized = (next) => {
+    if (onChangeMinimized) {
+      onChangeMinimized(next);
+    } else {
+      setLocalMinimized(next);
+    }
+  };
   const [statusMsgIndex, setStatusMsgIndex] = useState(0);
   const [toastText, setToastText] = useState('');
   const [isTickPulsing, setIsTickPulsing] = useState(false);
@@ -376,7 +388,17 @@ export default function MatchQueueOverlay({
       {/* 2. 백그라운드 둘러보기 플로팅 미니 알약 (isMinimized 일 때 노출) */}
       {/* ========================================================= */}
       {isMinimized && (
-        <div className={styles.floatingPill} role="status" aria-live="polite">
+        <div
+          className={`${styles.floatingPill} ${
+            dockMode === 'other'
+              ? styles.floatingPillAboveFriend
+              : dockMode === 'home'
+              ? styles.floatingPillAboveAi
+              : ''
+          }`}
+          role="status"
+          aria-live="polite"
+        >
           <button
             type="button"
             className={styles.floatingPillBody}

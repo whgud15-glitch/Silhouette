@@ -199,4 +199,11 @@ public class ChattingDAO {
     public int countJoinedParticipants(Long roomSeq) {
         return mybatis.selectOne("Chatting.countJoinedParticipants", roomSeq);
     }
+
+    public int updateLastReadMessage(Long roomSeq, Long memberSeq) {
+        Map<String, Object> param = new HashMap<>();
+        param.put("roomSeq", roomSeq);
+        param.put("memberSeq", memberSeq);
+        return mybatis.update("Chatting.updateLastReadMessage", param);
+    }
 }

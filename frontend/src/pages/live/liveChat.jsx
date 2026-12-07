@@ -95,6 +95,12 @@ function LiveChat({ liveRoomSeq, myMemberSeq, onEnd, onKicked, onRoomUpdate, onP
 
   return (
     <div className={styles.chat}>
+      <div className={styles.chatHeader}>
+        <span>실시간 채팅</span>
+        <span className={connected ? styles.chatStatusOn : styles.chatStatusOff}>
+          {connected ? '연결됨' : '연결 중...'}
+        </span>
+      </div>
       <ul className={styles.chatList} ref={listRef}>
         {messages.length === 0 && <li className={styles.chatSystem}>채팅을 시작해보세요.</li>}
         {messages.map((m, i) =>

@@ -11,7 +11,7 @@ import { createPortal } from 'react-dom';
 const PAGE_SIZE = 20;
 
 // 방송 목록 (검색·카테고리·무한스크롤) + 방송 시작
-function LiveLobby({ myId, notice, onStart, onWatch, onResume }) {
+function LiveLobby({ myId, onStart, onWatch, onResume }) {
   const [keywordInput, setKeywordInput] = useState('');
   const [query, setQuery] = useState({ keyword: '', category: '', version: 0 });
   const [page, setPage] = useState(1);
@@ -97,8 +97,6 @@ function LiveLobby({ myId, notice, onStart, onWatch, onResume }) {
         <button className={heroButton.primary} onClick={() => setModal('start')}>방송하기</button>
         <button className={heroButton.ghost} onClick={() => setModal('bans')}>차단 목록</button>
       </PageHero>
-
-      {notice && <p className={styles.noticeBox}>{notice}</p>}
 
       <form
         className={styles.searchBar}

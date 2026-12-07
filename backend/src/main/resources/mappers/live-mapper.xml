@@ -34,7 +34,12 @@
     <!-- 프로필 모달용 (프로필 미등록 회원은 닉네임만) -->
     <select id="selectProfile" resultType="com.app.silhouette.live.LiveProfileDTO">
         SELECT m.MEMBER_SEQ, m.NICKNAME, m.GENDER,
-               p.MBTI, p.HEIGHT, p.DRINKING, p.SMOKING, p.RELIGION
+               p.MBTI, p.HEIGHT, p.DRINKING, p.SMOKING, p.RELIGION,
+               /* 승인된 사진 중 가장 최근 1장 (없으면 NULL) */
+               (SELECT MAX(pi.FILE_URL) KEEP (DENSE_RANK LAST ORDER BY pi.PROFILE_IMAGE_SEQ)
+                  FROM PROFILE_IMAGE pi
+                 WHERE pi.MEMBER_SEQ = m.MEMBER_SEQ
+                   AND pi.REVIEW_STATUS = 'APPROVED') AS PROFILE_IMAGE
         FROM MEMBER m
         LEFT JOIN MEMBER_PROFILE p ON p.MEMBER_SEQ = m.MEMBER_SEQ
         WHERE m.MEMBER_SEQ = #{memberSeq}

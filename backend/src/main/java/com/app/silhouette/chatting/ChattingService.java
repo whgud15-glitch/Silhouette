@@ -109,7 +109,37 @@ public class ChattingService {
         if (chattingDAO.isRoomMember(roomSeq, memberSeq) == 0) {
             throw new IllegalArgumentException("이 채팅방에 참여하고 있지 않습니다.");
         }
+        chattingDAO.updateLastReadMessage(roomSeq, memberSeq);
         return chattingDAO.selectMessageListForMember(roomSeq, memberSeq);
+    }
+
+    // 채팅방 읽음 처리 (마지막 읽은 메시지 갱신)
+    public void markRoomAsRead(Long roomSeq, Long memberSeq) {
+        if (chattingDAO.isRoomMember(roomSeq, memberSeq) == 0) {
+            throw new IllegalArgumentException("이 채팅방에 참여하고 있지 않습니다.");
+        }
+        chattingDAO.updateLastReadMessage(roomSeq, memberSeq);
+    }
+
+    // 채팅방 참여자들에게 채팅방 목록 실시간 갱신 알림 전송
+    public void notifyRoomListUpdated(Long roomSeq) {
+        List<ChattingMemberDTO> members = chattingDAO.selectRoomMembers(roomSeq);
+        notifyRoomListUpdated(roomSeq, members);
+    }
+
+    private void notifyRoomListUpdated(Long roomSeq, List<ChattingMemberDTO> members) {
+        Map<String, Object> payload = Map.of(
+                "type", "ROOM_LIST_UPDATED",
+                "chat_room_seq", roomSeq
+        );
+        for (ChattingMemberDTO member : members) {
+            if (member.getMember_seq() != null) {
+                messagingTemplate.convertAndSend(
+                        "/sub/rooms/" + member.getMember_seq(),
+                        (Object) payload
+                );
+            }
+        }
     }
 
     public List<ChatAttachmentDTO> getAttachmentList(Long roomSeq, Long memberSeq) {
@@ -178,6 +208,7 @@ public class ChattingService {
             message.setCreated_at(new java.util.Date());
             message.setDeleted_yn("N");
             chattingDAO.insertMessage(message);
+            chattingDAO.updateLastReadMessage(roomSeq, memberSeq);
 
             ChatAttachmentDTO attachment = new ChatAttachmentDTO();
             attachment.setChat_message_seq(message.getChat_message_seq());
@@ -277,6 +308,7 @@ public class ChattingService {
             message.setCreated_at(new java.util.Date());
             message.setDeleted_yn("N");
             chattingDAO.insertMessage(message);
+            chattingDAO.updateLastReadMessage(roomSeq, memberSeq);
 
             ChatAttachmentDTO attachment = new ChatAttachmentDTO();
             attachment.setChat_message_seq(message.getChat_message_seq());
@@ -439,6 +471,7 @@ public class ChattingService {
         chattingDAO.insertMessage(message);
 
         messagingTemplate.convertAndSend("/sub/chat/" + roomSeq, (Object) message);
+        notifyRoomListUpdated(roomSeq);
     }
 
     public ChattingMessageDTO updateMessage(Long roomSeq, Long messageSeq, Long memberSeq, String content) {
@@ -485,9 +518,13 @@ public class ChattingService {
             throw new IllegalArgumentException("채팅방 방장만 삭제할 수 있습니다.");
         }
 
+        List<ChattingMemberDTO> members = chattingDAO.selectRoomMembers(roomSeq);
+
         chattingDAO.cancelRoomInvitations(roomSeq);
         chattingDAO.closeRoomParticipants(roomSeq);
         chattingDAO.closeRoomLists(roomSeq);
         chattingDAO.deleteChatRoom(roomSeq);
+
+        notifyRoomListUpdated(roomSeq, members);
     }
 }

@@ -6,6 +6,7 @@ import useAuthStore from '../../stores/useAuthStore';
 import Client from '../../api/client';
 import { Client as StompClient } from '@stomp/stompjs';
 import FriendChatProvider from '../../components/FriendChat/FriendChatProvider';
+import MatchQueueProvider from '../../components/MatchQueue/MatchQueueProvider';
 import FloatingDock from '../../components/FloatingDock/FloatingDock';
 import Footer from '../../components/Footer/Footer';
 import globalToast from '../../utils/toast';
@@ -531,16 +532,18 @@ function Layout() {
       </div>
       )}
 
-      {/* 친구 · 채팅 데이터는 여기서 한 번만 불러 홈 사이드바와 모든 페이지의 플로팅 버튼이 같이 씀 */}
+      {/* 친구 · 채팅 데이터 및 매칭 대기열은 여기서 한 번만 불러 모든 페이지가 같이 씀 */}
       <FriendChatProvider>
-        <main className={styles.main}>
-          <Outlet />
-        </main>
+        <MatchQueueProvider>
+          <main className={styles.main}>
+            <Outlet />
+          </main>
 
-        {/* 오른쪽 아래 친구 · 채팅 + AI 챗봇 (채팅방 화면은 입력창을 가리므로 제외, 라이브 방송방 안은 CSS로 숨김) */}
-        {token && !isAuthPage && !isChatRoomPage && (
-          <FloatingDock hideFriendOnDesktop={location.pathname === '/'} />
-        )}
+          {/* 오른쪽 아래 친구 · 채팅 + AI 챗봇 (채팅방 화면은 입력창을 가리므로 제외, 라이브 방송방 안은 CSS로 숨김) */}
+          {token && !isAuthPage && !isChatRoomPage && (
+            <FloatingDock hideFriendOnDesktop={location.pathname === '/' || location.pathname === '/home'} />
+          )}
+        </MatchQueueProvider>
       </FriendChatProvider>
 
       {!isAuthPage && !isBlindChatPage && <Footer />}

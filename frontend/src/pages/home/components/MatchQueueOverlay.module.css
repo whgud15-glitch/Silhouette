@@ -666,7 +666,7 @@
   position: fixed;
   bottom: 24px;
   right: 24px;
-  z-index: 1050;
+  z-index: 950;
   display: flex;
   align-items: center;
   gap: 12px;
@@ -680,9 +680,29 @@
   animation: modalSpring 0.3s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
-@media (max-width: 640px) {
-  .floatingPill {
-    bottom: 84px;
+/* 홈 데스크톱: AI 추천 버튼(bottom: 24px, height: 46px) 바로 위 */
+.floatingPillAboveAi {
+  bottom: 84px;
+  right: 24px;
+}
+
+/* 다른 페이지: 친구 · 채팅 버튼(bottom: 84px, height: 46px) 바로 위 */
+.floatingPillAboveFriend {
+  bottom: 144px;
+  right: 24px;
+}
+
+/* 홈 모바일(<=1024px)에서도 친구 · 채팅 버튼이 표시되므로 그 위로 배치 */
+@media (max-width: 1024px) {
+  .floatingPillAboveAi {
+    bottom: 144px;
+  }
+}
+
+@media (max-width: 900px) {
+  .floatingPillAboveAi,
+  .floatingPillAboveFriend {
+    bottom: 136px;
     right: 16px;
   }
 }

@@ -98,6 +98,16 @@ function Signup() {
   const regexNickname = /^[a-zA-Z0-9가-힣]{2,20}$/;
   const regexPhone = /^\d{3}-\d{3,4}-\d{4}$/;
 
+  // 특정 필드 에러 제거 헬퍼
+  const clearFieldError = (field) => {
+    setErrors((prev) => {
+      if (!prev[field]) return prev;
+      const next = { ...prev };
+      delete next[field];
+      return next;
+    });
+  };
+
   // 입력값 변경
   const handleChange = (e) => {
     const { name, value } = e.target;
@@ -120,6 +130,10 @@ function Signup() {
         [name]: formattedPhone
       }));
 
+      if (regexPhone.test(formattedPhone)) {
+        clearFieldError('phone');
+      }
+
       setIsPhoneCodeSent(false);
       setIsPhoneVerified(false);
       setPhoneAuthCode('');
@@ -130,22 +144,47 @@ function Signup() {
       return;
     }
 
-    // 아이디 변경 시 중복검사 초기화
+    // 아이디 변경 시 중복검사 초기화 및 형식 충족 시 에러 제거
     if (name === 'loginId') {
       setIdCheckStatus(null);
       setIdCheckMessage('');
+      if (regexId.test(value)) {
+        clearFieldError('loginId');
+      }
     }
 
-    // 닉네임 변경 시 중복검사 초기화
+    // 닉네임 변경 시 중복검사 초기화 및 형식 충족 시 에러 제거
     if (name === 'nickname') {
       setNicknameCheckStatus(null);
       setNicknameCheckMessage('');
+      const trimmed = value.trim();
+      if (
+        trimmed &&
+        regexNickname.test(value) &&
+        !value.toLowerCase().includes('admin') &&
+        !value.includes('관리자')
+      ) {
+        clearFieldError('nickname');
+      }
     }
 
-    // 비밀번호 변경 시 비밀번호 확인 상태 초기화
+    // 비밀번호 변경 시 비밀번호 확인 상태 초기화 및 형식 충족 시 에러 제거
     if (name === 'password' || name === 'passwordConfirm') {
       setPwConfirmMessage('');
       setIsPwMatched(false);
+      if (name === 'password' && regexPassword.test(value)) {
+        clearFieldError('password');
+      }
+    }
+
+    // 성명 형식 충족 시 에러 제거
+    if (name === 'name' && regexName.test(value)) {
+      clearFieldError('name');
+    }
+
+    // 이메일 형식 충족 시 에러 제거
+    if (name === 'email' && regexEmail.test(value)) {
+      clearFieldError('email');
     }
 
     // 생년월일 변경 시 만 19세 이상 성인 여부 실시간 검증
@@ -155,12 +194,8 @@ function Signup() {
           ...prev,
           birthDate: '만 19세 이상의 성인만 가입할 수 있습니다.'
         }));
-      } else {
-        setErrors((prev) => {
-          const next = { ...prev };
-          delete next.birthDate;
-          return next;
-        });
+      } else if (value) {
+        clearFieldError('birthDate');
       }
     }
 
@@ -221,6 +256,7 @@ function Signup() {
       if (resp.data === true) {
         setIdCheckStatus('SUCCESS');
         setIdCheckMessage('사용 가능한 아이디입니다.');
+        clearFieldError('loginId');
         toast.success('사용 가능한 아이디입니다.');
       } else {
         setIdCheckStatus('DUPLICATE');
@@ -275,6 +311,7 @@ function Signup() {
       if (resp.data === true) {
         setNicknameCheckStatus('SUCCESS');
         setNicknameCheckMessage('사용 가능한 닉네임입니다.');
+        clearFieldError('nickname');
         toast.success('사용 가능한 닉네임입니다.');
       } else {
         setNicknameCheckStatus('DUPLICATE');
@@ -717,7 +754,14 @@ function Signup() {
 
       {/* 1단계 */}
       {currentStep === 1 && (
-        <form onSubmit={handleStep1Next}>
+        <form
+          onSubmit={(e) => e.preventDefault()}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && e.target.tagName !== 'BUTTON') {
+              e.preventDefault();
+            }
+          }}
+        >
           <div className={styles.cardHeader}>
             <h2 className={styles.cardTitle}>
               실루엣 회원가입
@@ -1126,8 +1170,9 @@ function Signup() {
           </div>
 
           <button
-            type="submit"
+            type="button"
             className={`${styles.btnPrimary} ${styles.submitBtn}`}
+            onClick={handleStep1Next}
           >
             다음: 약관 동의하기 ➔
           </button>

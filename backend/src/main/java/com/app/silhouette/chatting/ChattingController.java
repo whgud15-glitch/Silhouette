@@ -137,6 +137,26 @@ public class ChattingController {
         }
     }
 
+    // 채팅방 읽음 처리
+    @PostMapping("/room/{chat_room_seq}/read")
+    public ResponseEntity<?> markRoomAsRead(
+            @PathVariable("chat_room_seq") Long roomSeq,
+            HttpServletRequest request) {
+
+        Long memberSeq = getLoginMemberSeq(request);
+
+        if (memberSeq == null) {
+            return ResponseEntity.status(401).body("로그인이 필요합니다.");
+        }
+
+        try {
+            chattingService.markRoomAsRead(roomSeq, memberSeq);
+            return ResponseEntity.ok("읽음 처리되었습니다.");
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.status(403).body(e.getMessage());
+        }
+    }
+
     // 채팅방 첨부파일 목록
     @GetMapping("/messages/{chat_room_seq}/attachments")
     public ResponseEntity<?> getAttachmentList(
@@ -178,6 +198,7 @@ public class ChattingController {
                     "/sub/chat/" + roomSeq,
                     (Object) result
             );
+            chattingService.notifyRoomListUpdated(roomSeq);
 
             return ResponseEntity.ok(result);
 
@@ -210,6 +231,7 @@ public class ChattingController {
                     "/sub/chat/" + roomSeq,
                     (Object) result
             );
+            chattingService.notifyRoomListUpdated(roomSeq);
 
             return ResponseEntity.ok(result);
 
@@ -242,6 +264,7 @@ public class ChattingController {
                     "/sub/chat/" + roomSeq,
                     (Object) result
             );
+            chattingService.notifyRoomListUpdated(roomSeq);
 
             return ResponseEntity.ok(result);
 
@@ -383,6 +406,7 @@ public class ChattingController {
                     "/sub/chat/" + roomSeq,
                     payload
             );
+            chattingService.notifyRoomListUpdated(roomSeq);
             return ResponseEntity.ok(updated);
         } catch (IllegalArgumentException e) {
             return ResponseEntity.badRequest().body(e.getMessage());
@@ -407,6 +431,7 @@ public class ChattingController {
                     "/sub/chat/" + roomSeq,
                     payload
             );
+            chattingService.notifyRoomListUpdated(roomSeq);
             return ResponseEntity.ok("메시지를 삭제했습니다.");
         } catch (IllegalArgumentException e) {
             return ResponseEntity.badRequest().body(e.getMessage());
@@ -448,6 +473,7 @@ public class ChattingController {
         message.setDeleted_yn("N");
 
         chattingDAO.insertMessage(message);
+        chattingDAO.updateLastReadMessage(message.getChat_room_seq(), memberSeq);
 
         System.out.println("메시지 DB 저장 완료");
         System.out.println("메시지 브로드캐스트 주소: /sub/chat/" + message.getChat_room_seq());
@@ -456,6 +482,7 @@ public class ChattingController {
                 "/sub/chat/" + message.getChat_room_seq(),
                 (Object) message
         );
+        chattingService.notifyRoomListUpdated(message.getChat_room_seq());
     }
 
     private Long getLoginMemberSeq(HttpServletRequest request) {

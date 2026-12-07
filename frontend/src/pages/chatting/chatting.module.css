@@ -1209,8 +1209,17 @@
 .inputArea {
   background: var(--sand);
   border-top: 1px solid var(--hairline);
+  padding: 12px 14px;
+}
+.inputRow {
+  gap: 8px;
 }
 .addButton {
+  flex: 0 0 36px;
+  width: 36px;
+  height: 36px;
+  font-size: 20px;
+  line-height: 1;
   background: #ffffff;
   border: 0;
   border-radius: 50%;
@@ -1220,11 +1229,15 @@
   background: var(--honey);
 }
 .textInput {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 38px;
   background: #ffffff;
   border: 0;
   border-radius: 9999px;
   color: var(--ink);
-  padding: 0 18px;
+  font-size: 13.5px;
+  padding: 0 14px;
 }
 .textInput:focus {
   box-shadow: 0 0 0 2px var(--honey);
@@ -1232,10 +1245,15 @@
 .textInput::placeholder { color: var(--text-muted); }
 
 .sendButton {
+  flex: 0 0 54px;
+  height: 36px;
+  padding: 0 10px;
   background: var(--ink);
   color: var(--cream);
   border-radius: 9999px;
+  font-size: 13px;
   font-weight: 800;
+  white-space: nowrap;
 }
 .sendButton:hover:not(:disabled) {
   background: var(--honey);
@@ -1402,9 +1420,11 @@
 .messageLength {
   align-self: center;
   flex-shrink: 0;
-  margin-left: -8px;
+  min-width: 36px;
+  text-align: center;
   color: #8b8173;
   font-size: 11px;
   font-weight: 700;
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }

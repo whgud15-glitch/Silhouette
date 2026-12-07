@@ -11,6 +11,7 @@ public class LiveProfileDTO {
     private String drinking;
     private String smoking;
     private String religion;
+    private String profile_image;   // 승인된 프로필 사진 주소 (없으면 null)
 
     public LiveProfileDTO() {}
 
@@ -37,4 +38,7 @@ public class LiveProfileDTO {
 
     public String getReligion() { return religion; }
     public void setReligion(String religion) { this.religion = religion; }
+
+    public String getProfileImage() { return profile_image; }
+    public void setProfileImage(String profile_image) { this.profile_image = profile_image; }
 }

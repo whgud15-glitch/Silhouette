@@ -68,7 +68,7 @@ public class PostController {
 		return postService.selectPostPage(boardType, category, searchType, keyword, page, size);
 	}
 
-	// 게시글 상세 (조회수 +1): GET /api/posts/37  (토큰이 있으면 mine 계산)
+	// 게시글 상세 (로그인 필수, 조회수 +1): GET /api/posts/37
 	@GetMapping("/{postSeq}")
 	public ResponseEntity<?> selectPost(
 			@PathVariable("postSeq") Long postSeq,
@@ -98,10 +98,12 @@ public class PostController {
 		return ResponseEntity.ok().build();
 	}
 
-	// 첨부파일 목록: GET /api/posts/37/files
+	// 첨부파일 목록 (로그인 필수): GET /api/posts/37/files
 	@GetMapping("/{postSeq}/files")
-	public List<PostFileDTO> selectPostfiles(@PathVariable("postSeq") Long postSeq) {
-		return postService.selectPostFiles(postSeq);
+	public List<PostFileDTO> selectPostfiles(
+			@PathVariable("postSeq") Long postSeq,
+			@RequestHeader(value = AUTH, required = false) String authorization) {
+		return postService.selectPostFiles(postSeq, authorization);
 	}
 
 	// 첨부파일 다운로드 (로그인 회원만): GET /api/posts/files/5/download

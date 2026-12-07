@@ -151,6 +151,9 @@ export default function FriendChatProvider({ children }) {
         client.subscribe(`/sub/friends/${memberSeq}`, () => {
           window.dispatchEvent(new Event('silhouette-friends-updated'));
         });
+        client.subscribe(`/sub/rooms/${memberSeq}`, () => {
+          window.dispatchEvent(new Event('silhouette-rooms-updated'));
+        });
       },
 
       onStompError: (frame) => {

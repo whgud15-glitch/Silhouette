@@ -218,18 +218,19 @@ public class PostService {
 
 	// ===================== 상세 =====================
 
-	// 게시글 상세 (조회수 +1, 내 글인지 계산, 아이디는 보내지 않음, 익명 글은 회원번호도 지움)
+	// 게시글 상세 (로그인 필수, 조회수 +1, 내 글인지 계산, 아이디는 보내지 않음, 익명 글은 회원번호도 지움)
 	@Transactional
 	public PostDTO selectPost(Long postSeq, String authorization) {
+		// 보는 사람 확인 (토큰 없거나 만료·위조면 401)
+		AuthMemberDTO viewer = authMemberService.loginMember(authorization);
+
 		postDAO.updateViewCount(postSeq);
 		PostDTO post = postDAO.selectPost(postSeq);
 		if (post == null) {
 			return null;
 		}
 
-		// 보는 사람 (로그인 안 했으면 null)
-		AuthMemberDTO viewer = authMemberService.loginMemberOrNull(authorization);
-		post.setMine(viewer != null && viewer.getMemberSeq().equals(post.getMemberSeq()));
+		post.setMine(viewer.getMemberSeq().equals(post.getMemberSeq()));
 
 		// ✅ 작성자 아이디는 어떤 글이든 화면에 보내지 않음 (mine으로 충분)
 		post.setLoginId(null);
@@ -241,8 +242,9 @@ public class PostService {
 		return post;
 	}
 
-	// 첨부파일 목록 (GCS 저장 이름은 화면에 보내지 않음)
-	public List<PostFileDTO> selectPostFiles(Long postSeq) {
+	// 첨부파일 목록 (로그인 필수, GCS 저장 이름은 화면에 보내지 않음)
+	public List<PostFileDTO> selectPostFiles(Long postSeq, String authorization) {
+		authMemberService.loginMember(authorization);   // 401
 		List<PostFileDTO> files = postDAO.selectPostFiles(postSeq);
 		files.forEach(f -> f.setStoredName(null));
 		return files;

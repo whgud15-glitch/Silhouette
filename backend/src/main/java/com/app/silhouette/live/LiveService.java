@@ -36,8 +36,8 @@ public class LiveService {
 	private static final Set<String> CATEGORIES =
 			Set.of("TALK", "MUKBANG", "MUSIC", "TRAVEL", "STUDY", "ETC");
 
-	// 방송자가 끊긴 뒤 이 시간이 지나면 TIMEOUT 종료
-	static final int DISCONNECT_TIMEOUT_SECONDS = 30;
+	// 방송자가 끊긴 뒤 60초가 지나면 TIMEOUT 종료
+	static final int DISCONNECT_TIMEOUT_SECONDS = 60;
 	// 방송 시작 직후 LiveKit 접속 전까지 기다려주는 시간
 	private static final long CONNECT_GRACE_MILLIS = 15_000;
 
@@ -175,7 +175,7 @@ public class LiveService {
 			throw new ResponseStatusException(HttpStatus.FORBIDDEN, "내 방송만 이어서 할 수 있어요.");
 		}
 
-		// 끊김 표시를 지워서 다시 연결되는 동안 30초 TIMEOUT 종료가 되지 않게 함
+		// 끊김 표시를 지워서 다시 연결되는 동안 60초 TIMEOUT 종료가 되지 않게 함
 		// (webhook이 오면 participant_joined에서 한 번 더 지워도 문제없음)
 		dao.clearHostDisconnected(liveRoomSeq);
 

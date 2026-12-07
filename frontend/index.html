@@ -220,13 +220,16 @@
         var root = document.getElementById('root');
         if (!loader) return;
 
-        /* [배포 팁] 브라우저 첫 접속 시 1번만 보여주고 새로고침(F5) 때는 생략하려면 아래 주석을 해제하세요.
-        if (sessionStorage.getItem('sil_intro_seen')) {
+        // 로그인 화면(/login) 진입·새로고침 또는 미로그인 상태로 사이트 최초 진입(/) 시에만 커튼 로고 노출
+        // 그 외 다른 페이지에서 새로고침할 때는 커튼 로고를 띄우지 않음
+        var pathname = window.location.pathname.replace(/\/+$/, '') || '/';
+        var hasToken = Boolean(sessionStorage.getItem('token'));
+        var shouldShowIntro = pathname === '/login' || (!hasToken && pathname === '/');
+
+        if (!shouldShowIntro) {
           loader.remove();
           return;
         }
-        sessionStorage.setItem('sil_intro_seen', '1');
-        */
 
         var isAnimationDone = false;
         var isReactMounted = false;

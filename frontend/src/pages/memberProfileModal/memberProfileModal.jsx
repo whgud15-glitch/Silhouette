@@ -25,10 +25,14 @@ const isMaleGender = (g) => g === 'MALE' || g === 'M';
 const isFemaleGender = (g) => g === 'FEMALE' || g === 'F';
 const genderLabel = (g) => (isMaleGender(g) ? '남성' : isFemaleGender(g) ? '여성' : '-');
  
-// 대표 사진 주소 (sortOrder 가장 작은 것)
+// 대표 사진 주소 (관리자 승인된 사진 중 sortOrder 가장 작은 것)
 const getMainFileUrl = (images) => {
     if (!images || images.length === 0) return null;
-    const sorted = [...images].sort((a, b) => (a.sortOrder ?? 99) - (b.sortOrder ?? 99));
+    const approved = images.filter(
+        (img) => (img.reviewStatus ?? img.review_status) === 'APPROVED'
+    );
+    if (approved.length === 0) return null;
+    const sorted = [...approved].sort((a, b) => (a.sortOrder ?? 99) - (b.sortOrder ?? 99));
     return sorted[0]?.fileUrl ?? null;
 };
  

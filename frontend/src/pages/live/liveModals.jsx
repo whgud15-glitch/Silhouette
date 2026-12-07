@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react';
+import { useConfirm } from './liveConfirm';
+import { toast } from '../../utils/toast';
 import Client from '../../api/client';
 import { getBans, getProfile, reportLive, unbanMember } from '../../api/live';
 import { REPORT_REASONS, errorMessage } from './liveConstants';
@@ -7,7 +9,10 @@ import styles from './live.module.css';
 // 공통 모달 틀 (바깥 클릭·ESC로 닫기)
 export function Modal({ title, onClose, children }) {
   useEffect(() => {
-    const onKey = (e) => e.key === 'Escape' && onClose();
+    const onKey = (e) => {
+      // 확인 모달이 위에 떠 있으면 그 창만 닫히게 둠
+      if (e.key === 'Escape' && !document.querySelector('[role="alertdialog"]')) onClose();
+    };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);
@@ -100,7 +105,7 @@ export function ReportModal({ liveRoomSeq, chat, onClose }) {
 export function ProfileModal({ memberSeq, myMemberSeq, onClose }) {
   const [profile, setProfile] = useState(null);
   const [error, setError] = useState('');
-  const [message, setMessage] = useState('');
+  const [blobPhoto, setBlobPhoto] = useState(null); // 서버 경로 사진을 blob으로 받은 주소
 
   useEffect(() => {
     let ignore = false;
@@ -112,6 +117,29 @@ export function ProfileModal({ memberSeq, myMemberSeq, onClose }) {
     };
   }, [memberSeq]);
 
+  // 승인된 프로필 사진 불러오기
+  // - http로 시작하면 그대로 사용, /api/profile/image/{seq} 같은 서버 경로는 blob으로 받아서 표시
+  useEffect(() => {
+    const path = profile?.profileImage;
+    if (!path || /^https?:\/\//i.test(path)) return undefined;
+    let objectUrl = null;
+    let ignore = false;
+    Client.get(path, { responseType: 'blob' })
+      .then(({ data }) => {
+        if (ignore) return;
+        objectUrl = URL.createObjectURL(data);
+        setBlobPhoto(objectUrl);
+      })
+      .catch(() => {}); // 사진을 못 불러오면 기본 이미지
+    return () => {
+      ignore = true;
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [profile?.profileImage]);
+
+  const photoPath = profile?.profileImage;
+  const photo = photoPath && /^https?:\/\//i.test(photoPath) ? photoPath : blobPhoto;
+
   const contact = async () => {
     try {
       const { data } = await Client.post('/api/chat/room', {
@@ -121,9 +149,9 @@ export function ProfileModal({ memberSeq, myMemberSeq, onClose }) {
       });
       // 방송이 끊기지 않도록 새 탭에서 열기
       window.open(`/chatting/${data.chat_room_seq}`, '_blank');
-      setMessage('연락을 보냈어요. 상대가 수락하면 대화할 수 있어요.');
+      toast.success('연락을 보냈어요. 상대가 수락하면 대화할 수 있어요.');
     } catch (e) {
-      setMessage(errorMessage(e, '연락을 보내지 못했어요.'));
+      toast.error(errorMessage(e, '연락을 보내지 못했어요.'));
     }
   };
 
@@ -145,7 +173,11 @@ export function ProfileModal({ memberSeq, myMemberSeq, onClose }) {
       {profile && (
         <>
           <div className={styles.profileHead}>
-            <img src="/silhouette_man_cutout.png" alt="" className={styles.avatar} />
+            <img
+              src={photo || (['FEMALE', 'F', '여성', '여자'].includes(profile.gender) ? '/silhouette_woman_cutout.png' : '/silhouette_man_cutout.png')}
+              alt=""
+              className={styles.avatar}
+            />
             <strong>{profile.nickname}</strong>
           </div>
           {rows.length > 0 ? (
@@ -160,7 +192,6 @@ export function ProfileModal({ memberSeq, myMemberSeq, onClose }) {
           ) : (
             <p className={styles.muted}>등록된 프로필 정보가 없어요.</p>
           )}
-          {message && <p className={styles.notice}>{message}</p>}
           {Number(profile.memberSeq) !== Number(myMemberSeq) && (
             <button className={styles.primaryButton} onClick={contact}>💌 연락 보내기</button>
           )}
@@ -174,6 +205,7 @@ export function ProfileModal({ memberSeq, myMemberSeq, onClose }) {
 export function BanListModal({ onClose }) {
   const [bans, setBans] = useState(null);
   const [error, setError] = useState('');
+  const [confirm, confirmDialog] = useConfirm();
 
   const load = () =>
     getBans()
@@ -191,12 +223,18 @@ export function BanListModal({ onClose }) {
   }, []);
 
   const unban = async (b) => {
-    if (!window.confirm(`${b.nickname}님의 차단을 해제할까요?`)) return;
+    const ok = await confirm({
+      title: '차단 해제',
+      message: `${b.nickname || b.loginId}님의 차단을 해제할까요? 다시 내 방송에 들어올 수 있어요.`,
+      confirmText: '해제',
+    });
+    if (!ok) return;
     try {
       await unbanMember(b.memberSeq);
+      toast.success('차단을 해제했어요.');
       load();
     } catch (e) {
-      setError(errorMessage(e, '차단을 해제하지 못했어요.'));
+      toast.error(errorMessage(e, '차단을 해제하지 못했어요.'));
     }
   };
 
@@ -219,6 +257,7 @@ export function BanListModal({ onClose }) {
           ))}
         </ul>
       )}
+      {confirmDialog}
     </Modal>
   );
 }

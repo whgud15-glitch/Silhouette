@@ -162,6 +162,36 @@
     color: #c084fc;
 }
 
+.attachedFileHeader {
+    width: 100%;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+}
+
+.attachedFileToggleBtn {
+    background: #ffffff;
+    border: 1px solid rgba(46, 35, 41, 0.32);
+    border-radius: 9999px;
+    color: var(--ink);
+    padding: 4px 12px;
+    font-size: 0.78rem;
+    font-weight: 700;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    white-space: nowrap;
+    transition: all 0.2s;
+}
+
+.attachedFileToggleBtn:hover {
+    background: var(--honey);
+    border-color: var(--ink);
+    color: var(--ink);
+}
+
 .attachedFileRow {
     display: flex;
     align-items: center;

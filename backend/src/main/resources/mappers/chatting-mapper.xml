@@ -79,7 +79,13 @@
 		FROM CHAT_MESSAGE CM3
 		WHERE CM3.CHAT_ROOM_SEQ = CR.CHAT_ROOM_SEQ
 		AND CM3.DELETED_YN = 'N') AS LAST_SEND_TIME,
-		0 AS UNREAD_COUNT
+		(SELECT COUNT(*)
+		FROM CHAT_MESSAGE CM5
+		WHERE CM5.CHAT_ROOM_SEQ = CR.CHAT_ROOM_SEQ
+		AND CM5.DELETED_YN = 'N'
+		AND CM5.MESSAGE_TYPE &lt;&gt; 'SYSTEM'
+		AND CM5.SENDER_SEQ &lt;&gt; CRL.MEMBER_SEQ
+		AND CM5.CHAT_MESSAGE_SEQ &gt; NVL(CRL.LAST_READ_MESSAGE_SEQ, 0)) AS UNREAD_COUNT
 		FROM CHAT_ROOM_LIST CRL
 		JOIN CHAT_ROOM CR ON CR.CHAT_ROOM_SEQ = CRL.CHAT_ROOM_SEQ
 		WHERE CRL.MEMBER_SEQ = #{value}
@@ -389,6 +395,20 @@
           AND SENDER_SEQ = #{memberSeq}
           AND MESSAGE_TYPE = 'TEXT'
           AND DELETED_YN = 'N'
+    </update>
+
+    <update id="updateLastReadMessage" parameterType="map">
+        UPDATE CHAT_ROOM_LIST
+        SET LAST_READ_MESSAGE_SEQ = NVL(
+            (SELECT MAX(CM.CHAT_MESSAGE_SEQ)
+             FROM CHAT_MESSAGE CM
+             WHERE CM.CHAT_ROOM_SEQ = #{roomSeq}
+               AND CM.DELETED_YN = 'N'),
+            NVL(LAST_READ_MESSAGE_SEQ, 0)
+        )
+        WHERE CHAT_ROOM_SEQ = #{roomSeq}
+          AND MEMBER_SEQ = #{memberSeq}
+          AND STATUS = 'ACTIVE'
     </update>
 
 </mapper>

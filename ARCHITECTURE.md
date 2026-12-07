@@ -21,12 +21,12 @@ API 목록은 [API.md](./API.md), 테이블 구조는 [DATABASE.md](./DATABASE.m
 ```mermaid
 flowchart LR
     U[사용자 브라우저<br/>React 19 + Vite] -->|정적 파일| FB[Firebase Hosting]
-    U -->|REST + JWT| BE[Spring Boot 4<br/>EC2]
+    U -->|REST + JWT| BE[Nginx + Spring Boot 4<br/>GCP Compute Engine]
     U <-->|WebSocket / STOMP| BE
     U <-->|영상·음성 WebRTC| LK[LiveKit Cloud]
     U -->|결제창| PO[PortOne V2]
 
-    BE -->|MyBatis| DB[(Oracle DB)]
+    BE -->|MyBatis| DB[(Oracle DB<br/>AWS EC2)]
     BE -->|파일 저장| GCS[Google Cloud Storage]
     BE -->|방 관리·토큰| LK
     LK -->|Webhook| BE
@@ -34,7 +34,7 @@ flowchart LR
     BE -->|SMS 인증| SOL[Solapi]
     BE -->|AI 생성 사진 판별| SE[Sightengine]
     BE -->|챗봇·대화 추천| GEM[Gemini<br/>Spring AI]
-    BE -->|외모 분석| PY[Python AI 서버]
+    BE -->|외모 분석| PY[Python AI 서버<br/>GCP]
 ```
 
 | 구분 | 기술 |
@@ -42,7 +42,9 @@ flowchart LR
 | 프론트엔드 | React 19, Vite 8, Zustand, Axios, STOMP over WebSocket |
 | 백엔드 | Spring Boot 4, Java 21, MyBatis, Spring AI 2.0 |
 | DB | Oracle |
-| 배포 | 프론트 Firebase Hosting, 백엔드 AWS EC2 |
+| 배포 | 프론트 Firebase Hosting, 백엔드 GCP Compute Engine + Nginx, Python AI 서버 GCP, DB AWS EC2 medium |
+| CI/CD | GitHub Actions (`backend/` 변경이 `main`에 들어오면 자동 배포) |
+| 도메인 | Namecheap에서 구매한 `silhouette.love` (프론트 `silhouette.love`, 백엔드 `dev1.silhouette.love`) |
 | 외부 서비스 | LiveKit Cloud, PortOne V2, GCS, Solapi, Sightengine, Gemini, Python AI 서버 |
 
 ## 2. 백엔드 구조
@@ -91,7 +93,7 @@ sequenceDiagram
 - Spring Security는 CORS와 401 응답 형식만 설정하고, 모든 URL을 `permitAll`로 열어 둡니다(CSRF, 폼 로그인, HTTP Basic 비활성화).
 - 실제 인증은 `LoginValidator` 인터셉터가 담당합니다. 토큰이 없거나 잘못되면 401을 돌려줍니다.
 - 로그인 비밀번호는 SHA-512 해시(`utils/SHA512`)로 바꾼 뒤 DB 값과 비교합니다.
-- JWT는 HMAC256으로 서명하며, subject에 로그인 아이디만 담습니다. 만료 시간은 `jwt.expiration` 설정값입니다.
+- JWT는 HMAC256으로 서명하며, subject에 로그인 아이디를 담습니다. `role` 클레임은 항상 `guest`이며 권한 확인에 쓰지 않습니다. 만료 시간은 `jwt.expiration` 설정값입니다.
 - 프론트의 `api/client.js`가 모든 요청에 `Authorization` 헤더를 붙이고, 401 응답은 "로그인이 필요하거나 인증이 만료되었습니다" 메시지로 바꿔 보여 줍니다.
 
 **인증 없이 열려 있는 경로** (`InterceptorConfig`)
@@ -109,7 +111,7 @@ sequenceDiagram
 
 ### 3.2 관리자 권한
 
-- JWT에는 권한 정보를 넣지 않습니다. 관리자 여부는 요청마다 DB의 `MEMBER.ROLE` 값으로 확인합니다.
+- JWT의 `role` 클레임은 쓰지 않습니다. 관리자 여부는 요청마다 DB의 `MEMBER.ROLE` 값으로 확인합니다.
 - 일반 회원은 `ROLE_USER`, 관리자는 `ROLE_ADMIN`입니다.
 
 ### 3.3 STOMP 인증
@@ -142,7 +144,7 @@ sequenceDiagram
 | 클라이언트 → 서버 | REST `POST /api/blind/room/{roomSeq}/messages`, `/vote` | 블라인드 채팅 전송, 투표 (STOMP 대신 REST로 보내고, 결과는 `/sub/blind/chat/`으로 받음) |
 | 서버 → 클라이언트 | `/sub/chat/{roomSeq}` | 친구 채팅 메시지 |
 | 서버 → 클라이언트 | `/sub/blind/chat/{roomSeq}` | 블라인드 채팅, 투표, 종료 알림 |
-| 서버 → 클라이언트 | `/sub/live/{liveSeq}` | 라이브 채팅, 시청자 수, 강퇴·종료 |
+| 서버 → 클라이언트 | `/sub/live/{liveSeq}` | 라이브 채팅, 입장·퇴장 안내, 방송 정보 수정, 강퇴·종료 |
 | 서버 → 클라이언트 | `/sub/user/{loginId}/match` | 블라인드 매칭 성사 알림 |
 | 서버 → 클라이언트 | `/sub/friends/{memberSeq}` | 친구 요청·수락 알림 |
 | 서버 → 클라이언트 | `/sub/notifications/{memberSeq}` | 일반 알림 |
@@ -211,7 +213,7 @@ flowchart TD
 - **기준점 완화**: 기본 70점에서 시작해 30초마다 10점씩 낮추고, 40점 아래로는 내려가지 않습니다(`IDEAL_MIN_SCORE`, `IDEAL_MIN_SCORE_FLOOR`).
 - **동시성 처리**:
   - 확정할 때 두 사람 모두 이용권(무료 횟수 포함)을 쓸 수 있는지 확인합니다.
-- 확정 시 두 사람의 대기열 행을 `WAITING` 조건으로 함께 갱신하고, 2건이 바뀌지 않으면 롤백합니다. 같은 사람이 두 번 매칭되지 않습니다.
+  - 확정 시 두 사람의 대기열 행을 `WAITING` 조건으로 함께 갱신하고, 2건이 바뀌지 않으면 롤백합니다. 같은 사람이 두 번 매칭되지 않습니다.
   - 지갑 행은 회원 번호 순서로 잠가 교착을 줄이고, 그래도 ORA-00060(교착)이 나면 다시 시도합니다.
 - **대기열 정리**: 90초 동안 상태 조회가 없는 `WAITING` 행은 `IdealMatchingScheduler`가 10초마다 지웁니다(창을 닫고 떠난 경우).
 
@@ -233,17 +235,18 @@ sequenceDiagram
     S-->>V: LiveKit 토큰 (시청 권한)
     V->>L: 시청
     L->>S: Webhook (입장·퇴장 등)
-    S-->>V: /sub/live/{liveSeq} 시청자 수 갱신
+    S-->>V: /sub/live/{liveSeq} 입장·퇴장 안내
 ```
 
 - **토큰 발급**: `LiveKitTokenService`가 방송자와 시청자에게 권한이 다른 토큰을 발급합니다.
 - **방 관리**: `LiveKitRoomService`가 LiveKit `RoomServiceClient`로 참가자를 내보내거나 방을 닫습니다.
 - **Webhook**: `LiveKitWebhookController`가 서명을 검증한 뒤 입장·퇴장을 반영합니다. 로컬에서 받으려면 ngrok 같은 터널이 필요합니다.
+- **시청자 수**: 방송 화면이 15초마다 `GET /api/live/{liveRoomSeq}`로 조회해 갱신합니다.
 - **방송 1개 제한**: 유니크 인덱스 `UX_LIVE_ROOM_ONAIR`로 한 회원이 동시에 두 방송을 열 수 없습니다.
 - **강퇴와 차단**: 강퇴(kick)는 이번 방송에서만, 차단(ban)은 이후 방송에도 입장을 막습니다.
 - **최대 시청자**: `live.max-viewers`(기본 50명)
-- **자동 종료**: 방송자가 30초 넘게 나가 있으면 `LiveScheduler`가 10초마다 확인해 방송을 끝냅니다.
-- **채팅 필터**: `LiveChatFilter`가 `FILTER_WORD`를 메모리에 올려 두고 5분마다 다시 읽습니다.
+- **자동 종료**: 방송자가 60초 넘게 나가 있으면 `LiveScheduler`가 10초마다 확인해 방송을 끝냅니다.
+- **채팅 필터**: `LiveChatFilter`가 `FILTER_WORD`를 메모리에 올려 두고 5분마다 다시 읽습니다. 관리자 화면의 금칙어(`BANNED_WORD`)는 게시글·댓글에만 적용됩니다.
 - **썸네일**: GCS에 저장합니다.
 
 ### 5.4 이용권 결제 (PortOne V2)
@@ -268,7 +271,7 @@ sequenceDiagram
 
 - **금액 계산**: `결제 금액 = 상품 가격 − 사용 마일리지`이며 최소 1원입니다.
 - **서버 검증**: 클라이언트가 보낸 결과를 믿지 않고, 서버가 PortOne API로 결제 상태(`PAID`)와 금액(`amount.total`)을 다시 확인합니다.
-- **잔액 관리**: 이용권과 마일리지는 증감 내역(원장)을 쌓고 합계로 잔액을 구합니다. `MEMBER_WALLET`은 동시 차감을 막는 `FOR UPDATE` 잠금용 행입니다.
+- **잔액 관리**: 이용권과 마일리지는 증감 내역(원장)을 쌓고, 가장 최근 줄의 `BALANCE_AFTER`를 잔액으로 씁니다. `MEMBER_WALLET`은 원장 잔액을 옮겨 두는 보조 테이블이며, 동시 차감을 막는 `FOR UPDATE` 잠금에도 씁니다.
 - **환불 조건**:
   - 결제 후 7일 이내
   - 지급된 이용권을 쓰지 않았을 때
@@ -310,7 +313,7 @@ flowchart LR
 
 **외모 테스트** (`beautytest/BeautyTestService`)
 
-- 외부 Python AI 서버(`ai.server.url`)에 사진을 보내 분석 결과를 받습니다. 이 서버는 저장소에 포함되어 있지 않습니다.
+- 외부 Python AI 서버(`ai.server.url`)에 사진을 보내 분석 결과를 받습니다. 이 서버는 GCP에서 따로 실행하며 저장소에는 포함되어 있지 않습니다.
 - 일반 회원은 일주일에 1번, 관리자는 제한 없이 쓸 수 있습니다.
 - 사진은 저장하지 않고 결과만 저장합니다.
 
@@ -325,7 +328,7 @@ flowchart LR
 |---|---|---|
 | `blind/BlindScheduler` | 5초 | 투표 시간이 지난 블라인드 방 결과 처리 |
 | `matching/IdealMatchingScheduler` | 10초 | 90초 넘게 응답 없는 이상형 대기열 정리 |
-| `live/LiveScheduler` | 10초 | 방송자가 30초 넘게 없는 방송 종료 |
+| `live/LiveScheduler` | 10초 | 방송자가 60초 넘게 없는 방송 종료 |
 | `live/LiveChatFilter` | 5분 | 라이브 채팅 금칙어(`FILTER_WORD`) 다시 읽기 |
 
 모두 `fixedDelay` 방식이라 이전 작업이 끝난 뒤 다음 주기가 시작됩니다.
@@ -356,5 +359,5 @@ frontend/src/
 | 블라인드 대기열 | 서버 메모리에 있으므로 서버를 재시작하면 대기열이 비고, 서버를 여러 대로 늘리면 대기열이 나뉩니다. 지금은 서버 1대를 전제로 합니다. |
 | STOMP 브로커 | Spring 내장 SimpleBroker라 서버 1대 안에서만 메시지가 전달됩니다. 여러 대로 늘리려면 외부 브로커(RabbitMQ 등)가 필요합니다. |
 | 이상형 매칭 | WebSocket 대신 3초 HTTP 폴링을 씁니다. 구현이 단순한 대신 대기자가 많으면 요청 수가 늘어납니다. |
-| 권한 확인 | JWT에 권한이 없어 관리자 확인 때마다 DB를 조회합니다. 권한 변경이 바로 반영되는 장점이 있습니다. |
+| 권한 확인 | JWT로 권한을 판단하지 않아 관리자 확인 때마다 DB를 조회합니다. 권한 변경이 바로 반영되는 장점이 있습니다. |
 | 외부 의존 | 외모 테스트는 별도 Python 서버, 라이브 Webhook은 외부에서 접근 가능한 주소가 있어야 동작합니다. |

@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { getViewers, kickViewer, banMember, getKicked, unkickViewer } from '../../api/live';
+import { useConfirm } from './liveConfirm';
+import { toast } from '../../utils/toast';
 import styles from './live.module.css';
 
 const REFRESH_INTERVAL = 10000;
@@ -9,7 +11,7 @@ function ViewerPanel({ liveRoomSeq, onProfile }) {
   const [tab, setTab] = useState('viewers'); // 'viewers' | 'kicked'
   const [viewers, setViewers] = useState([]);
   const [kicked, setKicked] = useState([]);
-  const [message, setMessage] = useState('');
+  const [confirm, confirmDialog] = useConfirm();
 
   const load = useCallback(async () => {
     try {
@@ -30,14 +32,15 @@ function ViewerPanel({ liveRoomSeq, onProfile }) {
     };
   }, [load]);
 
-  const act = async (fn, confirmText) => {
-    if (!window.confirm(confirmText)) return;
+  // dialog: 확인 모달 내용 ({ title, message, confirmText, danger })
+  const act = async (fn, dialog) => {
+    if (!(await confirm(dialog))) return;
     try {
       const { data } = await fn();
-      setMessage(data);
+      toast.success(typeof data === 'string' && data ? data : '처리했어요.');
     } catch (e) {
       const data = e.response?.data;
-      setMessage(typeof data === 'string' && data ? data : '처리하지 못했어요.');
+      toast.error(typeof data === 'string' && data ? data : '처리하지 못했어요.');
     }
     load();
   };
@@ -61,7 +64,6 @@ function ViewerPanel({ liveRoomSeq, onProfile }) {
         </div>
         <button className={styles.iconButton} onClick={load} title="새로고침">↻</button>
       </div>
-      {message && <p className={styles.notice}>{message}</p>}
 
       {tab === 'viewers' && (
         <>
@@ -75,8 +77,12 @@ function ViewerPanel({ liveRoomSeq, onProfile }) {
                 <button
                   className={styles.ghostButton}
                   onClick={() =>
-                    act(() => kickViewer(liveRoomSeq, v.memberSeq),
-                      `${v.nickname}님을 이번 방송에서 강퇴할까요?`)
+                    act(() => kickViewer(liveRoomSeq, v.memberSeq), {
+                      title: '시청자 강퇴',
+                      message: `${v.nickname}님을 이번 방송에서 강퇴할까요? 강퇴 목록에서 취소할 수 있어요.`,
+                      confirmText: '강퇴',
+                      danger: true,
+                    })
                   }
                 >
                   강퇴
@@ -84,8 +90,12 @@ function ViewerPanel({ liveRoomSeq, onProfile }) {
                 <button
                   className={styles.dangerButton}
                   onClick={() =>
-                    act(() => banMember(v.memberSeq),
-                      `${v.nickname}님을 차단할까요? 내 모든 방송에 입장할 수 없어요.`)
+                    act(() => banMember(v.memberSeq), {
+                      title: '시청자 차단',
+                      message: `${v.nickname}님을 차단할까요? 앞으로 내 모든 방송에 입장할 수 없어요.`,
+                      confirmText: '차단',
+                      danger: true,
+                    })
                   }
                 >
                   차단
@@ -113,8 +123,11 @@ function ViewerPanel({ liveRoomSeq, onProfile }) {
                 <button
                   className={styles.ghostButton}
                   onClick={() =>
-                    act(() => unkickViewer(liveRoomSeq, k.memberSeq),
-                      `${k.nickname}님의 강퇴를 취소할까요? 이번 방송에 다시 들어올 수 있어요.`)
+                    act(() => unkickViewer(liveRoomSeq, k.memberSeq), {
+                      title: '강퇴 취소',
+                      message: `${k.nickname}님의 강퇴를 취소할까요? 이번 방송에 다시 들어올 수 있어요.`,
+                      confirmText: '강퇴 취소',
+                    })
                   }
                 >
                   강퇴 취소
@@ -124,6 +137,7 @@ function ViewerPanel({ liveRoomSeq, onProfile }) {
           </ul>
         </>
       )}
+      {confirmDialog}
     </div>
   );
 }

@@ -8,7 +8,7 @@ import {
   useRoomContext,
   useTracks,
 } from '@livekit/components-react';
-import { ConnectionState, Track, createLocalTracks } from 'livekit-client';
+import { ConnectionState, Track, VideoPresets, createLocalTracks } from 'livekit-client';
 import styles from './live.module.css';
 
 // 카메라·마이크 권한 에러 → 안내 문구
@@ -52,7 +52,10 @@ export function HostStage({ nickname }) {
 
   const startMedia = useCallback(async () => {
     try {
-      const created = await createLocalTracks({ audio: true, video: true });
+      const created = await createLocalTracks({
+        audio: true,
+        video: { resolution: VideoPresets.h1080.resolution },
+      });
       tracksRef.current = created;
       for (const t of created) {
         await room.localParticipant.publishTrack(t);

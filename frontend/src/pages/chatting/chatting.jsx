@@ -299,6 +299,15 @@ const Chatting = ({ embedded = false, roomId: roomIdProp, onBack }) => {
                 Number(b.chat_message_seq)
             );
           });
+
+          // 현재 채팅방에 접속 중일 때 상대방 메시지를 받으면 즉시 읽음 처리
+          if (!formattedMessage.isMine && newMessage.message_type !== 'SYSTEM') {
+            Client.post(`/api/chat/room/${roomId}/read`)
+              .then(() => {
+                window.dispatchEvent(new Event('silhouette-rooms-updated'));
+              })
+              .catch(() => {});
+          }
         });
  
         // 상대가 내 친구 요청을 수락하면 서버가 보내는 신호를 받아 + 버튼을 바로 없앱니다.
@@ -357,6 +366,9 @@ const Chatting = ({ embedded = false, roomId: roomIdProp, onBack }) => {
                   Number(b.chat_message_seq)
               );
             });
+
+            // 메시지 조회 시 서버에서 읽음 처리되었으므로 채팅방 목록 배지 즉시 갱신
+            window.dispatchEvent(new Event('silhouette-rooms-updated'));
           })
           .catch((error) => {
             console.error(

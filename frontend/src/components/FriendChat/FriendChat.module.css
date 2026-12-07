@@ -214,9 +214,25 @@
 
 .sidebarRoomTop { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 
+.sidebarRoomBottom {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 18px;
+}
+
 .sidebarRoom strong { flex: 1; min-width: 0; font-size: 12px; font-weight: 800; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-.sidebarRoom span { font-size: 11px; color: var(--text-sub); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sidebarLastMessage {
+  flex: 1;
+  min-width: 0;
+  font-size: 11px;
+  color: var(--text-sub);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 
 .sidebarRoomRight {
   display: flex;
@@ -246,12 +262,20 @@
 }
 
 .sidebarUnread {
-  padding: 2px 7px;
+  flex-shrink: 0;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
   border-radius: 9999px;
-  background: var(--honey);
-  color: var(--ink) !important;
-  font-size: 9px !important;
+  background: #ff3b30;
+  color: #ffffff !important;
+  font-size: 10px !important;
   font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+  box-sizing: border-box;
 }
 
 .createPanel { padding: 12px; border-radius: 18px; background: var(--sand); display: flex; flex-direction: column; gap: 8px; margin-bottom: 8px; }

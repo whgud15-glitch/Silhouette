@@ -55,6 +55,7 @@
             CROSS JOIN me
             WHERE m.MEMBER_SEQ <> me.MEMBER_SEQ
               AND m.MEMBER_STATUS = 'ACTIVE'
+              AND m.ROLE <> 'ROLE_ADMIN'
               AND m.GENDER <> me.GENDER
               AND NOT EXISTS (
                   SELECT 1 FROM MEMBER_BLOCK b

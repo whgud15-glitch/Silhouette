@@ -177,18 +177,16 @@ public class ProfileService {
  
 		Map<String, Object> basicInfo = new HashMap<>();
 		basicInfo.put("memberSeq", basic.getMemberSeq());
-		basicInfo.put("nickname", profile != null && profile.getNickname() != null
-				? profile.getNickname() : basic.getNickname());
+		basicInfo.put("nickname", basic.getNickname() != null
+				? basic.getNickname() : (profile != null ? profile.getNickname() : null));
 		basicInfo.put("gender", basic.getGender());
 		basicInfo.put("age", basic.getAge());
  
 		Map<String, Object> result = new HashMap<>();
 		result.put("basic", basicInfo);
 		result.put("profile", profile);
-		// 관리자는 승인 여부와 상관없이 모든 사진 확인 가능, 일반 회원은 승인(APPROVED)된 사진만 노출
-		List<ProfileImageDTO> images = isAdmin
-				? profileDAO.selectProfileImages(targetSeq)
-				: profileDAO.selectApprovedProfileImages(targetSeq);
+		// 상세 프로필 팝업에서는 관리자 승인(APPROVED)된 사진만 노출
+		List<ProfileImageDTO> images = profileDAO.selectApprovedProfileImages(targetSeq);
 		result.put("images", images);
 		result.put("relation", relation);
 		result.put("requestSeq", requestSeq);

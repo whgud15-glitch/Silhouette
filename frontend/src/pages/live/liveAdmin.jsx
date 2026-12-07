@@ -3,6 +3,8 @@ import { Navigate } from 'react-router-dom';
 import useAuthStore from '../../stores/useAuthStore';
 import { adminEndLive, doneLiveReport, getLiveReports, kickReportedChatAuthor } from '../../api/live';
 import { REPORT_REASONS, errorMessage } from './liveConstants';
+import { useConfirm } from './liveConfirm';
+import { toast } from '../../utils/toast';
 import styles from './live.module.css';
 
 const PAGE_SIZE = 20;
@@ -17,6 +19,7 @@ function LiveAdmin() {
   const [items, setItems] = useState([]);
   const [hasMore, setHasMore] = useState(false);
   const [error, setError] = useState('');
+  const [confirm, confirmDialog] = useConfirm();
 
   useEffect(() => {
     let ignore = false;
@@ -45,29 +48,43 @@ function LiveAdmin() {
       await doneLiveReport(r.liveReportSeq);
       reload();
     } catch (e) {
-      setError(errorMessage(e, '처리하지 못했어요.'));
+      toast.error(errorMessage(e, '처리하지 못했어요.'));
     }
   };
 
   // 채팅 신고: 채팅 작성자만 이번 방송에서 내보냄 (방송은 계속)
   const kickAuthor = async (r) => {
-    if (!window.confirm(`${r.chatMemberNickname}님을 "${r.roomTitle}" 방송에서 강퇴할까요?\n이번 방송에는 다시 들어올 수 없어요.`)) return;
+    const ok = await confirm({
+      title: '채팅 작성자 강퇴',
+      message: `${r.chatMemberNickname}님을 "${r.roomTitle}" 방송에서 강퇴할까요? 이번 방송에는 다시 들어올 수 없어요.`,
+      confirmText: '강퇴',
+      danger: true,
+    });
+    if (!ok) return;
     try {
       await kickReportedChatAuthor(r.liveReportSeq);
+      toast.success('강퇴했어요.');
       reload();
     } catch (e) {
-      setError(errorMessage(e, '강퇴하지 못했어요.'));
+      toast.error(errorMessage(e, '강퇴하지 못했어요.'));
     }
   };
 
   const forceEnd = async (r) => {
-    const reason = window.prompt(`"${r.roomTitle}" 방송을 강제 종료할까요?\n종료 사유를 입력해주세요.`);
+    const reason = await confirm({
+      title: '방송 강제 종료',
+      message: `"${r.roomTitle}" 방송을 강제 종료할까요? 시청자에게 종료 안내가 표시돼요.`,
+      input: { placeholder: '종료 사유 (선택)', maxLength: 200 },
+      confirmText: '강제 종료',
+      danger: true,
+    });
     if (reason === null) return;
     try {
       await adminEndLive(r.liveRoomSeq, reason.trim() || null);
+      toast.success('방송을 종료했어요.');
       reload();
     } catch (e) {
-      setError(errorMessage(e, '종료하지 못했어요.'));
+      toast.error(errorMessage(e, '종료하지 못했어요.'));
     }
   };
 
@@ -137,6 +154,7 @@ function LiveAdmin() {
       {hasMore && (
         <button className={styles.ghostButton} onClick={() => setPage((p) => p + 1)}>더 보기</button>
       )}
+      {confirmDialog}
     </div>
   );
 }
