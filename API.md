@@ -1,377 +1,583 @@
-# 📡 Silhouette API 사용 및 연동 명세서
+# 📡 Silhouette API 명세서
 
-이 문서는 Silhouette 프로젝트에서 사용하는 **외부 서드파티 연동 API** 및 **내부 REST API / WebSocket STOMP 실시간 통신 명세**를 총정리한 공식 문서입니다.
+Silhouette 백엔드(Spring Boot)가 제공하는 **REST API**, **WebSocket(STOMP) 실시간 통신**, 그리고 연동한 **외부 API**를 정리한 문서입니다.
+모든 내용은 `backend/src/main/java/com/app/silhouette` 아래 컨트롤러 기준으로 작성했습니다.
 
 ---
 
 ## 📑 목차
 
-1. [외부 연동 API 및 서드파티 서비스 (External APIs)](#1-외부-연동-api-및-서드파티-서비스-external-apis)
-   - [1.1. Google Gemini (Spring AI)](#11-google-gemini-spring-ai)
-   - [1.2. LiveKit Cloud (WebRTC SFU)](#12-livekit-cloud-webrtc-sfu)
-   - [1.3. Google Cloud Storage (GCS)](#13-google-cloud-storage-gcs)
-   - [1.4. Sightengine AI (이미지 모더레이션)](#14-sightengine-ai-이미지-모더레이션)
-   - [1.5. 내부 비전 AI 분석 서버 (외모 및 동일인 판별)](#15-내부-비전-ai-분석-서버-외모-및-동일인-판별)
-   - [1.6. 카카오/다음 우편번호 검색 서비스 API](#16-카카오다음-우편번호-검색-서비스-api)
-2. [공통 통신 프로토콜 및 인증 규격](#2-공통-통신-프로토콜-및-인증-규격)
-   - [2.1. 기본 환경 및 Base URL](#21-기본-환경-및-base-url)
-   - [2.2. JWT 인증 메커니즘](#22-jwt-인증-메커니즘)
-   - [2.3. WebSocket & STOMP 실시간 프로토콜](#23-websocket--stomp-실시간-프로토콜)
-3. [내부 REST API 상세 명세서 (도메인별)](#3-내부-rest-api-상세-명세서-도메인별)
-   - [3.1. 인증 및 회원 (`/auth`, `/members`)](#31-인증-및-회원-auth-members)
-   - [3.2. 마이페이지 및 프로필 관리 (`/api/mypage`, `/api/profile`)](#32-마이페이지-및-프로필-관리-apimypage-apiprofile)
-   - [3.3. 매칭 시스템 (`/matching/ideal`, `/matching/nearby`)](#33-매칭-시스템-matchingideal-matchingnearby)
-   - [3.4. 블라인드 매칭 및 채팅 (`/api/blind`)](#34-블라인드-매칭-및-채팅-apiblind)
-   - [3.5. 1:1 일반 채팅 및 친구 관리 (`/api/chat`)](#35-11-일반-채팅-및-친구-관리-apichat)
-   - [3.6. 라이브 방송 스트리밍 (`/api/live`, `/api/livekit`, `/api/upload`)](#36-라이브-방송-스트리밍-apilive-apilivekit-apiupload)
-   - [3.7. 커뮤니티 게시판 및 피드 (`/api/posts`, 댓글, 북마크)](#37-커뮤니티-게시판-및-피드-apiposts-댓글-북마크)
-   - [3.8. 고객지원 (공지/FAQ/Q&A) (`/api/notices`, `/api/faqs`, `/api/qnas`)](#38-고객지원-공지faqqna-apinotices-apifaqs-apiqnas)
-   - [3.9. 이벤트 및 출석체크 (`/api/event`, `/api/attendance`)](#39-이벤트-및-출석체크-apievent-apiattendance)
-   - [3.10. AI 챗봇 추천 서비스 (`/api/chatbot`)](#310-ai-챗봇-추천-서비스-apichatbot)
-   - [3.11. AI 외모 등급 테스트 (`/api/beauty-test`)](#311-ai-외모-등급-테스트-apibeauty-test)
-   - [3.12. 실시간 알림 및 유저 신고 (`/api/notifications`, `/api/reports`)](#312-실시간-알림-및-유저-신고-apinotifications-apireports)
-   - [3.13. 관리자 운영 및 통계 대시보드 (`/api/admin`, `/api/admin/stats`)](#313-관리자-운영-및-통계-대시보드-apiadmin-apiadminstats)
-4. [공통 HTTP 상태 코드 및 예외 처리](#4-공통-http-상태-코드-및-예외-처리)
+1. [공통 규칙](#1-공통-규칙)
+   - [1.1. 서버 주소](#11-서버-주소)
+   - [1.2. 인증 (JWT)](#12-인증-jwt)
+   - [1.3. JSON 키 형식](#13-json-키-형식)
+   - [1.4. 응답 및 오류 형식](#14-응답-및-오류-형식)
+2. [WebSocket (STOMP)](#2-websocket-stomp)
+3. [REST API](#3-rest-api)
+   - [3.1. 인증 · 회원가입 · 계정 찾기](#31-인증--회원가입--계정-찾기)
+   - [3.2. 마이페이지](#32-마이페이지)
+   - [3.3. 프로필 · 온보딩](#33-프로필--온보딩)
+   - [3.4. 알고리즘 매칭 · 내 주변 추천](#34-알고리즘-매칭--내-주변-추천)
+   - [3.5. 블라인드 매칭 · 블라인드 채팅](#35-블라인드-매칭--블라인드-채팅)
+   - [3.6. 일반 채팅](#36-일반-채팅)
+   - [3.7. 친구](#37-친구)
+   - [3.8. 알림](#38-알림)
+   - [3.9. 라이브 방송](#39-라이브-방송)
+   - [3.10. 이용권 · 결제](#310-이용권--결제)
+   - [3.11. 커뮤니티 게시판 · 댓글 · 북마크](#311-커뮤니티-게시판--댓글--북마크)
+   - [3.12. 고객센터 (공지 · FAQ · Q&A)](#312-고객센터-공지--faq--qa)
+   - [3.13. 신고](#313-신고)
+   - [3.14. 이벤트 · 출석체크](#314-이벤트--출석체크)
+   - [3.15. AI 챗봇](#315-ai-챗봇)
+   - [3.16. AI 외모 테스트](#316-ai-외모-테스트)
+   - [3.17. 관리자](#317-관리자)
+4. [외부 연동 API](#4-외부-연동-api)
 
 ---
 
-## 1. 외부 연동 API 및 서드파티 서비스 (External APIs)
+## 1. 공통 규칙
 
-### 1.1. Google Gemini (Spring AI)
-Google의 최신 대규모 언어 모델(LLM)을 Spring AI 프레임워크와 결합하여 대화형 인공지능 기능을 제공합니다.
+### 1.1. 서버 주소
 
-| 항목 | 상세 내용 |
+| 환경 | 프론트엔드 | 백엔드 (REST · WebSocket) |
+|---|---|---|
+| 로컬 개발 | `http://localhost:5173` | `http://localhost` (80 포트) |
+| 같은 네트워크 팀원 PC | `http://<내 IP>:5173` | `http://<내 IP>` |
+| 배포 | Firebase Hosting | `.env.production`의 `VITE_API_BASE_URL` |
+
+- 프론트엔드는 서버 주소를 `frontend/src/api/client.js`(REST)와 `frontend/src/api/ws.js`(WebSocket)에서만 만듭니다.
+- `VITE_API_BASE_URL`이 없으면 페이지를 연 주소의 호스트로 요청합니다. (`http` → `ws`, `https` → `wss`)
+- CORS·WebSocket 허용 주소는 `app.cors.allowed-origins`로 바꿀 수 있습니다. 기본값은 `localhost`, `127.0.0.1`, `10.*`, `192.168.*`의 5173 포트와 Firebase Hosting 주소입니다.
+- 요청 본문은 `application/json`, 파일 업로드는 `multipart/form-data`를 사용합니다.
+
+### 1.2. 인증 (JWT)
+
+1. `POST /auth/login`으로 로그인하면 JWT를 받습니다. 토큰의 `sub`에 로그인 아이디가 들어 있습니다.
+2. 이후 요청마다 헤더에 토큰을 넣습니다.
+
+   ```http
+   Authorization: Bearer <token>
+   ```
+
+3. `LoginValidator` 인터셉터가 **아래 공개 경로를 뺀 모든 요청**의 토큰을 확인합니다. 토큰이 없거나 만료·위조되면 `401`을 반환합니다.
+
+| 공개 경로 (토큰 불필요) |
+|---|
+| `/auth/login`, `/members/signup`, `/members/idCheck`, `/members/nicknameCheck` |
+| `/members/phone/**`, `/members/find-id/**`, `/members/find-pw/**` |
+| `/api/profile/image/**` (프로필 사진 파일) |
+| `/api/notices/**`, `/api/faqs/**` (목록·상세는 공개, 작성·수정·삭제는 서비스에서 관리자 확인) |
+| `/api/livekit/webhook` (LiveKit 서명으로 따로 검증) |
+| `/chat`, `/blind`, `/live` (STOMP 핸드셰이크, `CONNECT` 프레임에서 토큰 확인) |
+
+- 관리자 전용 API는 토큰의 회원 권한이 `ADMIN`이 아니면 `403`을 반환합니다.
+- 서버는 화면이 보낸 `loginId`를 믿지 않고 **항상 토큰에서 회원을 꺼냅니다.**
+
+이 문서의 **인증** 열은 다음을 뜻합니다.
+
+| 표기 | 의미 |
 |---|---|
-| **제공사** | Google Cloud / Google AI Studio |
-| **모델명** | `gemini-3.5-flash-lite` |
-| **연동 라이브러리** | `org.springframework.ai:spring-ai-starter-model-google-genai` (Spring AI 2.0.1) |
-| **적용 영역** | 1) **AI 데이트/맛집 추천 챗봇** (`/api/chatbot/chat`)<br>2) **블라인드 채팅 맥락 기반 AI 추천 답변** (`/api/blind/room/{roomSeq}/suggestions`) |
-| **주요 설정** | `spring.ai.google.genai.api-key`: API 인증 키<br>`spring.ai.google.genai.chat.options.thinking-level=minimal`: 응답 지연 단축<br>`spring.ai.retry.max-attempts=2`: 429 Rate Limit 방지 |
-| **호출 방식** | 백엔드 Spring AI `ChatModel.call(Prompt)` 호출 |
+| 공개 | 토큰 없이 호출 가능 |
+| 회원 | 로그인 토큰 필요 |
+| 관리자 | 관리자 계정 토큰 필요 |
+| 방송자 | 해당 방송을 연 회원만 가능 |
 
----
+### 1.3. JSON 키 형식
 
-### 1.2. LiveKit Cloud (WebRTC SFU)
-저지연 실시간 1:N 영상/음성 스트리밍 환경을 제공하는 WebRTC SFU 클라우드 인프라입니다.
+DTO 필드는 `snake_case`, getter/setter는 `camelCase`로 작성하는 것이 팀 규칙입니다. ([CONVENTION.md 6-4](./CONVENTION.md))
+Jackson은 **getter 이름**으로 JSON 키를 만들기 때문에, 대부분의 API는 `camelCase` 키를 주고받습니다.
 
-| 항목 | 상세 내용 |
-|---|---|
-| **제공사** | LiveKit Cloud (`wss://silhouette-*.livekit.cloud`) |
-| **연동 기술** | Backend: `io.livekit:livekit-server:0.5.10` (Java SDK)<br>Frontend: `livekit-client`, `@livekit/components-react` |
-| **적용 영역** | **실시간 라이브 방송 송출 및 시청** (`/api/live`) |
-| **주요 기능** | 1) **JWT Video Token 발급**: 방장(Publisher), 시청자(Subscriber) 권한 분리 토큰 생성<br>2) **Room 관리**: 방 생성, 종료, 참여자 강제 퇴장(Kick)<br>3) **Webhook 수신**: `room_started`, `room_finished`, `participant_joined`, `participant_left` 이벤트 실시간 동기화 |
-| **주요 설정** | `livekit.url`, `livekit.api-key`, `livekit.api-secret`, `live.max-viewers=50` |
-
----
-
-### 1.3. Google Cloud Storage (GCS)
-안정적이고 확장 가능한 클라우드 객체 스토리지로, 사용자 미디어 파일을 안전하게 저장 및 서빙합니다.
-
-| 항목 | 상세 내용 |
-|---|---|
-| **제공사** | Google Cloud Platform (GCP) |
-| **연동 라이브러리** | `com.google.cloud:google-cloud-storage:2.70.0` |
-| **적용 영역** | 1) **프로필 사진 원본 및 썸네일**<br>2) **게시판 및 Q&A 첨부파일** (`PostFileDTO`)<br>3) **라이브 방송 대표 썸네일** (`/api/upload/thumbnail`) |
-| **인증 방식** | GCP Service Account Key JSON (`gcp.credentials.location`, `gcp.project.id`, `gcp.bucket`) |
-| **제공 방식** | 안전한 파일 업로드 후 파일 고유 UUID 키 저장, 백엔드 프록시 스트리밍 및 서명된 URL 제공 |
-
----
-
-### 1.4. Sightengine AI (이미지 모더레이션)
-컴퓨터 비전 인공지능을 통해 업로드되는 프로필 사진의 유해성 및 AI 합성 여부를 사전에 검사합니다.
-
-| 항목 | 상세 내용 |
-|---|---|
-| **제공사** | Sightengine (`https://api.sightengine.com/1.0/check.json`) |
-| **연동 방식** | Spring `RestTemplate` 멀티파트 요청 |
-| **적용 영역** | **관리자 프로필 사진 심사 및 자동 검열** (`/api/admin/photo-reviews`) |
-| **주요 검사 항목** | 1) **AI 생성 이미지 탐지**: 딥페이크 및 가상 얼굴 생성 여부 점수(`genai` 모델)<br>2) **유해/선정성 검사**: 부적절한 노출 및 선정성 점수(`nudity-2.1` 모델) |
-| **주요 설정** | `sightengine.api.url`, `sightengine.api.user`, `sightengine.api.secret` |
-
----
-
-### 1.5. 내부 비전 AI 분석 서버 (외모 및 동일인 판별)
-FastAPI / PyTorch 기반의 독립 AI 마이크로서비스로, 얼굴 임베딩 및 외모 평가 알고리즘을 수행합니다.
-
-| 항목 | 상세 내용 |
-|---|---|
-| **엔드포인트** | `http://10.10.54.164:8000/api/beauty-test` (내부 사내망/GPU 서버) |
-| **연동 방식** | Spring `RestClient` (HTTP/1.1 멀티파트 요청, Connect 3s, Read 30s) |
-| **적용 영역** | **외모 등급 및 관상 테스트** (`/api/beauty-test`) |
-| **주요 기능** | 1) **동일 인물 검증**: 업로드된 1~4장의 사진이 동일 인물인지 얼굴 임베딩 코사인 유사도로 판별<br>2) **외모 등급 산출**: 얼굴 랜드마크 분석 및 정량적 비주얼 스코어링 제공 |
-| **주요 설정** | `ai.server.url=http://10.10.54.164:8000` |
-
----
-
-### 1.6. 카카오/다음 우편번호 검색 서비스 API
-사용자의 주소 입력을 돕고, 도로명 주소 및 행정구역(시·도, 시·군·구)을 정밀하게 추출합니다.
-
-| 항목 | 상세 내용 |
-|---|---|
-| **제공사** | Kakao / Daum |
-| **연동 방식** | 클라이언트 동적 스크립트 로드 (`https://t1.kakaocdn.net/mapjsapi/bundle/postcode/prod/postcode.v2.js`) |
-| **적용 영역** | 1) **회원가입 주소 입력** (`signup.jsx`)<br>2) **마이페이지 내 거주지 수정** (`mypage.jsx`) |
-| **특징** | 별도의 유료 API 키 발급 없이 무료로 도로명/지번 주소 검색 레이어 팝업 제공 |
-| **연계 활용** | 추출된 시·군·구 데이터를 바탕으로 **‘내 주변 가까운 매칭’(주소지 반경 우선 추천)** 알고리즘에 활용 |
-
----
-
-## 2. 공통 통신 프로토콜 및 인증 규격
-
-### 2.1. 기본 환경 및 Base URL
-- **Backend API Server**: `http://localhost:80` (개발 환경) / `http://10.5.4.10:80`
-- **Frontend Client**: `http://localhost:5173`
-- **Content-Type**: `application/json; charset=UTF-8` (파일 업로드 시 `multipart/form-data`)
-
-### 2.2. JWT 인증 메커니즘
-- **인증 헤더**: `Authorization: Bearer <JWT_TOKEN>`
-- **토큰 발급**: `/auth/login` 성공 시 유효기간 24시간(`jwt.expiration=86400000`)의 JWT 발급
-- **인터셉터 검증**: `LoginValidator`가 모든 `/api/**` 요청의 유효성을 자동 검증 (`/members/signup`, `/auth/login` 등 제외)
-
-### 2.3. WebSocket & STOMP 실시간 프로토콜
-실시간 매칭 큐, 블라인드 채팅, 일반 채팅, 라이브 방송 채팅을 처리합니다.
-
-- **STOMP 엔드포인트(Handshake)**:
-  - `/chat` : 1:1 실시간 채팅 전용
-  - `/blind` : 블라인드 랜덤 매칭 대기열 및 블라인드 채팅 전용
-  - `/live` : 라이브 방송 채팅 전용
-- **메시지 발행 Prefix (Pub)**: `/pub` (예: `/pub/chat/send`, `/pub/match/join`, `/pub/live/chat`)
-- **메시지 구독 Prefix (Sub)**: `/sub` (예: `/sub/chat/room/{seq}`, `/sub/live/room/{seq}`)
-- **소켓 인증**: `JwtChannelInterceptor`가 STOMP `CONNECT` 프레임의 `Authorization` 헤더에서 JWT 토큰을 검증
-
----
-
-## 3. 내부 REST API 상세 명세서 (도메인별)
-
-### 3.1. 인증 및 회원 (`/auth`, `/members`)
-
-| Method | Endpoint | 설명 | 인증 | 요청 파라미터 / 바디 |
-|---|---|---|:---:|---|
-| `POST` | `/auth/login` | 로그인 및 JWT 토큰 발급 | X | `{ "id": "...", "pw": "..." }` |
-| `POST` | `/members/signup` | 신규 회원가입 | X | `MembersDTO` (아이디, 비밀번호, 닉네임, 성별, 주소 등) |
-| `GET` | `/members/idCheck` | 아이디 중복 확인 | X | `?id=testId` |
-| `GET` | `/api/members/me/role` | 현재 로그인 회원 권한 조회 | O | Header 토큰 |
-
----
-
-### 3.2. 마이페이지 및 프로필 관리 (`/api/mypage`, `/api/profile`)
-
-| Method | Endpoint | 설명 | 인증 | 요청 파라미터 / 바디 |
-|---|---|---|:---:|---|
-| `GET` | `/api/mypage/me` | 내 상세 정보 조회 (성향, 이상형 등) | O | Header 토큰 |
-| `GET` | `/api/mypage/nickname-check` | 닉네임 중복 확인 | O | `?nickname=새닉네임` |
-| `PUT` | `/api/mypage/me` | 내 프로필 정보 및 취향/이상형 수정 | O | `MyPageUpdateDTO` JSON |
-| `GET` | `/api/profile/basic` | 메인 레이아웃용 내 기본 정보 | O | Header 토큰 |
-| `GET` | `/api/profile/status` | 프로필 등록 완료 여부 확인 | O | Header 토큰 |
-| `POST` | `/api/profile` | 최초 프로필 기본정보 등록 | O | `ProfileDTO` JSON |
-| `GET` | `/api/profile/me` | 내 전체 프로필 상세 조회 | O | Header 토큰 |
-| `GET` | `/api/profile/member/{memberSeq}` | 특정 회원 프로필 조회 (상대방) | O | Path Variable |
-| `PUT` | `/api/profile` | 프로필 내용 수정 | O | `ProfileDTO` JSON |
-| `GET` | `/api/profile/images` | 내 등록 프로필 사진 목록 | O | Header 토큰 |
-| `POST` | `/api/profile/images` | 프로필 사진 업로드 (GCS) | O | `multipart/form-data` (`files`) |
-| `PUT` | `/api/profile/images/{sortOrder}`| 대표/서브 사진 순서 변경 | O | Path Variable |
-| `GET` | `/api/profile/image/{imageSeq}` | 프로필 이미지 바이너리 조회 | X | Path Variable |
-
----
-
-### 3.3. 매칭 시스템 (`/matching/ideal`, `/matching/nearby`)
-
-| Method | Endpoint | 설명 | 인증 | 요청 파라미터 / 바디 |
-|---|---|---|:---:|---|
-| `POST` | `/matching/ideal/start` | 알고리즘 이상형 매칭 큐 참가 | O | Header 토큰 |
-| `GET` | `/matching/ideal/status` | 이상형 매칭 진행 상태 및 결과 확인 | O | Header 토큰 |
-| `POST` | `/matching/ideal/cancel` | 이상형 매칭 큐 취소 | O | Header 토큰 |
-| `GET` | `/matching/ideal/room/{roomSeq}/partner` | 매칭 완료된 상대방 프로필 정보 | O | Path Variable |
-| `GET` | `/matching/nearby` | 주소지 기반 내 주변 가까운 이웃 추천 | O | `?limit=10` (같은 동네 → 같은 시·도 순) |
-
----
-
-### 3.4. 블라인드 매칭 및 채팅 (`/api/blind`)
-
-| Method | Endpoint | 설명 | 인증 | 프로토콜 / 바디 |
-|---|---|---|:---:|---|
-| `STOMP` | `/pub/match/join` | 실시간 블라인드 매칭 대기열 등록 | O | WebSocket STOMP |
-| `STOMP` | `/pub/match/cancel` | 실시간 블라인드 매칭 대기열 취소 | O | WebSocket STOMP |
-| `GET` | `/api/blind/room/{roomSeq}` | 블라인드 채팅방 정보 및 남은 시간 | O | Path Variable |
-| `GET` | `/api/blind/room/{roomSeq}/messages` | 블라인드 채팅 메시지 내역 조회 | O | Path Variable |
-| `POST` | `/api/blind/room/{roomSeq}/messages` | 블라인드 메시지 전송 (소켓 미연결 시) | O | `{ "content": "..." }` |
-| `POST` | `/api/blind/room/{roomSeq}/vote` | GO / STOP 최종 선택 투표 | O | `{ "choice": "GO" \| "STOP" }` |
-| `POST` | `/api/blind/room/{roomSeq}/leave` | 블라인드 채팅방 퇴장 | O | Path Variable |
-| `GET` | `/api/blind/ai/status` | Gemini AI 답변 추천 활성화 여부 | O | Header 토큰 |
-| `POST` | `/api/blind/room/{roomSeq}/suggestions` | 대화 맥락 기반 Gemini 추천 답변 3개 생성 | O | Header 토큰 |
-
----
-
-### 3.5. 1:1 일반 채팅 및 친구 관리 (`/api/chat`)
-
-| Method | Endpoint | 설명 | 인증 | 요청 파라미터 / 바디 |
-|---|---|---|:---:|---|
-| `GET` | `/api/chat/rooms` | 내가 참여 중인 1:1 채팅방 목록 | O | Header 토큰 |
-| `POST` | `/api/chat/room` | 새 1:1 채팅방 생성 | O | `{ "room_name": "...", "member_seqs": [...] }` |
-| `GET` | `/api/chat/room/{roomSeq}/members` | 채팅방 참여자 정보 조회 | O | Path Variable |
-| `GET` | `/api/chat/messages/{roomSeq}` | 채팅방 이전 대화 내역 조회 | O | Path Variable |
-| `POST` | `/api/chat/room/{roomSeq}/image` | 채팅 이미지 전송 업로드 | O | `multipart/form-data` (`file`) |
-| `POST` | `/api/chat/room/{roomSeq}/voice` | 채팅 음성 녹음 파일 전송 | O | `multipart/form-data` (`file`) |
-| `POST` | `/api/chat/room/{roomSeq}/file` | 채팅 일반 첨부파일 전송 | O | `multipart/form-data` (`file`) |
-| `POST` | `/api/chat/room/{roomSeq}/leave` | 채팅방 나가기 | O | Path Variable |
-| `STOMP` | `/pub/chat/send` | 실시간 1:1 채팅 메시지 전송 | O | WebSocket STOMP |
-| `GET` | `/api/chat/friends` | 내 친구 목록 조회 | O | Header 토큰 |
-| `GET` | `/api/chat/friends/search` | 친구 추가용 유저 아이디 검색 | O | `?keyword=...` |
-| `POST` | `/api/chat/friends/request` | 친구 요청 전송 | O | `{ "target_member_seq": ... }` |
-| `GET` | `/api/chat/friends/requests` | 나에게 온 친구 요청 목록 | O | Header 토큰 |
-| `POST` | `/api/chat/friends/requests/{seq}/accept` | 친구 요청 수락 | O | Path Variable |
-| `POST` | `/api/chat/friends/requests/{seq}/reject` | 친구 요청 거절 | O | Path Variable |
-| `DELETE` | `/api/chat/friends/{friendSeq}` | 친구 삭제 | O | Path Variable |
-
----
-
-### 3.6. 라이브 방송 스트리밍 (`/api/live`, `/api/livekit`, `/api/upload`)
-
-| Method | Endpoint | 설명 | 인증 | 요청 파라미터 / 바디 |
-|---|---|---|:---:|---|
-| `POST` | `/api/live` | 라이브 방송 생성 및 방장 토큰 발급 | O | `{ "title": "...", "notice": "...", "thumbnailUrl": "..." }` |
-| `GET` | `/api/live` | 현재 진행 중인 라이브 방송 목록 | O | `?status=LIVE` |
-| `GET` | `/api/live/{liveRoomSeq}` | 라이브 방송 상세 정보 | O | Path Variable |
-| `POST` | `/api/live/{liveRoomSeq}/join` | 라이브 방송 시청 입장 (시청자 토큰 발급) | O | Path Variable |
-| `POST` | `/api/live/{liveRoomSeq}/end` | 방장의 라이브 방송 종료 | O | Path Variable |
-| `PUT` | `/api/live/{liveRoomSeq}` | 방송 제목 및 공지사항 실시간 수정 | O | `{ "title": "...", "notice": "..." }` |
-| `GET` | `/api/live/{liveRoomSeq}/viewers` | 실시간 시청자 목록 조회 | O | Path Variable |
-| `POST` | `/api/live/{liveRoomSeq}/kick/{memberSeq}` | 방장의 악성 시청자 강퇴 처리 | O | Path Variable |
-| `POST` | `/api/live/{liveRoomSeq}/report` | 라이브 방송 불법/유해 신고 | O | `{ "reason": "...", "content": "..." }` |
-| `STOMP` | `/pub/live/chat` | 라이브 방송 실시간 채팅 송수신 | O | WebSocket STOMP |
-| `POST` | `/api/livekit/webhook` | LiveKit Cloud 서버 상태 웹훅 수신 | X (서명검증) | LiveKit Webhook Payload JSON |
-| `POST` | `/api/upload/thumbnail` | 라이브 대표 썸네일 이미지 GCS 업로드 | O | `multipart/form-data` (`file`) |
-
----
-
-### 3.7. 커뮤니티 게시판 및 피드 (`/api/posts`, 댓글, 북마크)
-
-| Method | Endpoint | 설명 | 인증 | 요청 파라미터 / 바디 |
-|---|---|---|:---:|---|
-| `GET` | `/api/posts` | 커뮤니티 게시글 목록 (페이징/카테고리/검색) | O | `?cpage=1&category=...&keyword=...` |
-| `POST` | `/api/posts` | 커뮤니티 게시글 작성 (파일 첨부 지원) | O | `multipart/form-data` (JSON + `files`) |
-| `GET` | `/api/posts/{postSeq}` | 게시글 상세 내용 조회 (조회수 증가) | O | Path Variable |
-| `PUT` | `/api/posts/{postSeq}` | 게시글 수정 | O | `PostDTO` JSON |
-| `DELETE` | `/api/posts/{postSeq}` | 게시글 삭제 | O | Path Variable |
-| `POST` | `/api/posts/{postSeq}/recommend` | 게시글 좋아요(추천) 토글 | O | Path Variable |
-| `GET` | `/api/posts/{postSeq}/files` | 게시글 첨부 파일 목록 | O | Path Variable |
-| `GET` | `/api/posts/files/{fileSeq}/download` | GCS 첨부 파일 다운로드 스트리밍 | O | Path Variable |
-| `GET` | `/api/posts/{postSeq}/comments` | 게시글의 댓글 및 대댓글 목록 | O | Path Variable |
-| `POST` | `/api/posts/{postSeq}/comments` | 신규 댓글/대댓글 등록 | O | `{ "content": "...", "parentCommentSeq": null }` |
-| `PUT` | `/api/posts/{postSeq}/comments/{cSeq}` | 댓글 내용 수정 | O | `{ "content": "..." }` |
-| `DELETE` | `/api/posts/{postSeq}/comments/{cSeq}` | 댓글 삭제 | O | Path Variable |
-| `POST` | `/api/bookmarks/posts/{postSeq}` | 게시글 북마크(스크랩) 토글 | O | Path Variable |
-| `GET` | `/api/bookmarks/me` | 내가 북마크한 게시글 목록 | O | Header 토큰 |
-
----
-
-### 3.8. 고객지원 (공지/FAQ/Q&A) (`/api/notices`, `/api/faqs`, `/api/qnas`)
-
-| Method | Endpoint | 설명 | 인증 | 요청 파라미터 / 바디 |
-|---|---|---|:---:|---|
-| `GET` | `/api/notices` | 공지사항 목록 조회 | O | `?cpage=1` |
-| `GET` | `/api/notices/{noticeSeq}` | 공지사항 상세 조회 | O | Path Variable |
-| `POST` | `/api/notices` | 공지사항 등록 (관리자) | O (Admin) | `NoticeDTO` JSON |
-| `PUT` | `/api/notices/{noticeSeq}` | 공지사항 수정 (관리자) | O (Admin) | `NoticeDTO` JSON |
-| `DELETE` | `/api/notices/{noticeSeq}` | 공지사항 삭제 (관리자) | O (Admin) | Path Variable |
-| `GET` | `/api/faqs` | 자주 묻는 질문(FAQ) 목록 | O | `?category=...` |
-| `POST` | `/api/faqs` | FAQ 신규 등록 (관리자) | O (Admin) | `FaqDTO` JSON |
-| `GET` | `/api/qnas` | 1:1 Q&A 문의 내역 목록 (비밀글 필터) | O | `?cpage=1` |
-| `POST` | `/api/qnas` | 1:1 Q&A 신규 문의 작성 | O | `QnaDTO` JSON |
-| `GET` | `/api/qnas/{qnaSeq}` | 1:1 Q&A 문의 상세 내용 | O | Path Variable |
-| `POST` | `/api/qnas/{qnaSeq}/verify` | 비밀글 비밀번호 일치 검증 | O | `{ "password": "..." }` |
-| `POST` | `/api/qnas/{qnaSeq}/answer` | 1:1 Q&A 관리자 답변 등록 | O (Admin) | `{ "answer": "..." }` |
-
----
-
-### 3.9. 이벤트 및 출석체크 (`/api/event`, `/api/attendance`)
-
-| Method | Endpoint | 설명 | 인증 | 요청 파라미터 / 바디 |
-|---|---|---|:---:|---|
-| `GET` | `/api/attendance/weekly` | 이번 주 내 출석 현황 (월~일) | O | Header 토큰 |
-| `POST` | `/api/attendance/check` | 오늘 출석체크 수행 (마일리지 지급) | O | Header 토큰 |
-| `POST` | `/api/event/roulette` | 데일리 룰렛 돌리기 (마일리지/아이템) | O | Header 토큰 |
-| `POST` | `/api/event/food-test` | 음식 취향 밸런스 게임 결과 저장 | O | `{ "answers": [...] }` |
-| `POST` | `/api/event/love-value-test` | 연애 가치관 테스트 결과 저장 | O | `{ "answers": [...] }` |
-| `POST` | `/api/event/mbti-test` | MBTI 궁합 테스트 결과 저장 | O | `{ "answers": [...] }` |
-| `GET` | `/api/event/quest-status` | 신규 회원 퀘스트 달성 상태 확인 | O | Header 토큰 |
-| `POST` | `/api/event/all-tests-reward` | 3종 취향 테스트 완료 보상 수령 | O | Header 토큰 |
-
----
-
-### 3.10. AI 챗봇 추천 서비스 (`/api/chatbot`)
-
-| Method | Endpoint | 설명 | 인증 | 요청 파라미터 / 바디 |
-|---|---|---|:---:|---|
-| `POST` | `/api/chatbot/chat` | AI 데이트 코스, 지역 맛집 추천 대화 (Gemini 연동) | O | `{ "message": "강남역 분위기 좋은 파스타 맛집 추천해줘" }` |
-
-- **응답 예시**:
 ```json
-{
-  "reply": "강남역 인근에서 소개팅이나 데이트에 좋은 분위기의 파스타 맛집 3곳을 추천해 드릴게요! 1) 바비레드 강남본점 ...",
-  "recommendedPlaces": [
-    { "name": "바비레드 강남본점", "category": "양식/파스타", "location": "서울 강남구 역삼동" }
-  ]
-}
+{ "roomSeq": 12, "mySlot": 1, "remainingSeconds": 840 }
 ```
 
----
+다음 모듈은 getter도 `snake_case`라서 JSON 키가 `snake_case`입니다. 요청을 보낼 때 주의하세요.
 
-### 3.11. AI 외모 등급 테스트 (`/api/beauty-test`)
+| 모듈 | 예시 키 |
+|---|---|
+| 회원가입 (`MembersDTO`) | `login_Id`, `birth_Date`, `member_Seq` |
+| 일반 채팅 (`/api/chat`) | `chat_room_seq`, `message_content`, `sender_seq` |
+| 친구 (`/api/chat/friends`) | `friend_member_seq`, `member_friend_seq` |
+| 알림 (`/api/notifications`) | `notification_seq`, `read_yn`, `notification_type` |
 
-| Method | Endpoint | 설명 | 인증 | 요청 파라미터 / 바디 |
-|---|---|---|:---:|---|
-| `GET` | `/api/beauty-test/me/status` | 이번 주 테스트 가능 여부 확인 (주 1회 제한) | O | Header 토큰 |
-| `POST` | `/api/beauty-test` | 사진 1~4장 업로드 → 비전 AI 분석 및 등급 산출 | O | `multipart/form-data` (`files`) |
-| `GET` | `/api/beauty-test/me/latest` | 나의 가장 최근 AI 외모 테스트 결과 | O | Header 토큰 |
-| `GET` | `/api/beauty-test/me` | 나의 전체 외모 테스트 히스토리 | O | Header 토큰 |
+### 1.4. 응답 및 오류 형식
 
----
+- 성공하면 `200 OK`와 함께 DTO, 목록, 또는 간단한 `Map`을 반환합니다. 본문 없이 `200`만 반환하는 API도 있습니다.
+- 목록 API 중 페이지를 나누는 API는 다음 형식을 씁니다.
 
-### 3.12. 실시간 알림 및 유저 신고 (`/api/notifications`, `/api/reports`)
+  ```json
+  { "list": [ ... ], "totalCount": 42, "totalPages": 5, "page": 1 }
+  ```
 
-| Method | Endpoint | 설명 | 인증 | 요청 파라미터 / 바디 |
-|---|---|---|:---:|---|
-| `GET` | `/api/notifications` | 내 실시간 알림 목록 조회 | O | Header 토큰 |
-| `GET` | `/api/notifications/unread-count` | 안 읽은 알림 개수 배지 카운트 | O | Header 토큰 |
-| `POST` | `/api/notifications/{seq}/read` | 특정 알림 읽음 처리 | O | Path Variable |
-| `POST` | `/api/reports` | 유저 악성 행위 / 게시글 신고 접수 | O | `{ "targetType": "MEMBER" \| "POST", "targetSeq": ..., "reason": "..." }` |
-| `GET` | `/api/reports/check` | 해당 대상 이미 신고했는지 여부 확인 | O | `?targetType=...&targetSeq=...` |
+- 오류 본문은 컨트롤러마다 조금 다릅니다.
 
----
+| 형식 | 사용하는 곳 |
+|---|---|
+| 문자열 (`"매칭 대기를 취소했어요."`) | 블라인드, 알고리즘 매칭, 라이브, 일반 채팅, 친구 |
+| `{ "message": "..." }` | 로그인, 마이페이지, 외모 테스트, 출석체크 |
+| `{ "success": false, "message": "..." }` | 휴대폰 인증, 계정 찾기, 이벤트, 관리자 |
+| `{ "status": 500, "message": "..." }` | DB 연결·쿼리 오류 (`GlobalExceptionHandler`가 SQL 예외를 숨김) |
 
-### 3.13. 관리자 운영 및 통계 대시보드 (`/api/admin`, `/api/admin/stats`)
-
-| Method | Endpoint | 설명 | 인증 | 요청 파라미터 / 바디 |
-|---|---|---|:---:|---|
-| `GET` | `/api/admin/members` | 전체 회원 관리 목록 (상태/권한) | O (Admin) | `?cpage=1&keyword=...` |
-| `POST` | `/api/admin/blacklist` | 악성 유저 블랙리스트 등록 및 계정 정지 | O (Admin) | `{ "memberSeq": ..., "reason": "..." }` |
-| `POST` | `/api/admin/blacklist/release/{memberSeq}` | 블랙리스트 정지 해제 | O (Admin) | Path Variable |
-| `GET` | `/api/admin/banned-words` | 실시간 채팅/게시판 금칙어 목록 | O (Admin) | Header 토큰 |
-| `POST` | `/api/admin/banned-words` | 금칙어 추가 | O (Admin) | `{ "word": "..." }` |
-| `DELETE` | `/api/admin/banned-words/{seq}` | 금칙어 삭제 | O (Admin) | Path Variable |
-| `GET` | `/api/admin/photo-reviews` | 가입 회원 프로필 사진 심사 대기열 | O (Admin) | Header 토큰 |
-| `POST` | `/api/admin/photo-reviews/{seq}/ai-check` | Sightengine API 연동 AI 사진 자동 분석 | O (Admin) | Path Variable |
-| `POST` | `/api/admin/photo-reviews/decide` | 사진 승인 / 반려 최종 결정 | O (Admin) | `{ "reviewSeq": ..., "status": "APPROVED" \| "REJECTED" }` |
-| `GET` | `/api/admin/blind-config` | 블라인드 채팅 타이머 설정값 조회 | O (Admin) | Header 토큰 |
-| `PUT` | `/api/admin/blind-config` | 블라인드 채팅 시간 제한 수정 | O (Admin) | `{ "timeLimitMin": 15, "voteSeconds": 30 }` |
-| `GET` | `/api/admin/stats/weekly` | 대시보드 주간 회원/매칭/방송 핵심 지표 | O (Admin) | Header 토큰 |
-| `GET` | `/api/admin/stats/trend` | 연령대별·성별·지역별 이용 통계 트렌드 | O (Admin) | Header 토큰 |
-| `GET` | `/api/admin/live/report` | 라이브 방송 신고 접수 목록 | O (Admin) | Header 토큰 |
-| `POST` | `/api/admin/live/{liveRoomSeq}/end` | 불법 라이브 방송 관리자 강제 폭파/종료 | O (Admin) | Path Variable |
+| 상태 코드 | 의미 |
+|---|---|
+| `400` | 필수값 누락, 형식 오류, 비즈니스 규칙 위반 |
+| `401` | 토큰 없음, 만료, 위조 |
+| `403` | 권한 없음 (관리자 전용, 남의 글·방 접근, 정지·탈퇴 계정 로그인) |
+| `404` | 대상 없음 |
+| `409` | 중복 (닉네임, 이미 등록한 프로필, 이미 처리한 결제 등) |
+| `502` | 외부 결제 서버(PortOne) 조회 실패 |
+| `503` | AI 서버 미설정·미가동 |
 
 ---
 
-## 4. 공통 HTTP 상태 코드 및 예외 처리
+## 2. WebSocket (STOMP)
 
-| 상태 코드 | 명칭 | 발생 원인 및 설명 |
+| 항목 | 값 |
+|---|---|
+| 핸드셰이크 주소 | `/chat` (일반 채팅·친구·알림), `/blind` (블라인드), `/live` (라이브 채팅) |
+| 발행 prefix | `/pub` |
+| 구독 prefix | `/sub` (Simple Broker) |
+| 인증 | `CONNECT` 프레임 헤더에 `Authorization: Bearer <token>` |
+
+세 주소는 같은 브로커를 쓰므로, 어느 주소로 연결하든 아래 목적지를 모두 사용할 수 있습니다. 기능별로 연결을 나눈 것입니다.
+
+`JwtChannelInterceptor`가 `CONNECT`에서 토큰을 확인하고, `SUBSCRIBE`에서 구독 권한을 확인합니다. 권한이 없으면 프레임을 버립니다.
+
+### 발행 (클라이언트 → 서버)
+
+| 목적지 | 본문 | 설명 |
 |---|---|---|
-| `200 OK` | 성공 | 요청이 정상적으로 처리됨 |
-| `400 BAD REQUEST` | 요청 형식 오류 | 필수 파라미터 누락, 유효성 검사 실패 (`@Valid`) |
-| `401 UNAUTHORIZED` | 인증 필요 | JWT 토큰 누락, 서명 불일치, 토큰 만료 |
-| `403 FORBIDDEN` | 권한 부족 | 일반 회원이 관리자(`ROLE_ADMIN`) 전용 API 호출 시 |
-| `404 NOT FOUND` | 리소스 없음 | 대상 회원, 게시글, 방 번호가 존재하지 않음 |
-| `409 CONFLICT` | 데이터 충돌 | 아이디/닉네임 중복, 이미 매칭 큐에 참여 중인 경우 |
-| `429 TOO MANY REQUESTS` | 요청 횟수 초과 | Gemini API 분당 Quota 초과 또는 도배 방지 필터링 |
-| `500 INTERNAL SERVER ERROR` | 서버 내부 오류 | 비즈니스 로직 예외 및 DB 쿼리 오류 |
-| `503 SERVICE UNAVAILABLE` | 외부 서비스 일시 중단 | LiveKit Cloud 장애, AI 서버(`ai.server.url`) 미가동 시 |
+| `/pub/chat/send` | `{ "chat_room_seq": 3, "message_content": "안녕" }` | 일반 채팅 메시지 (1~500자, 방 참여자만) |
+| `/pub/match/join` | 없음 | 블라인드 매칭 대기열 등록 |
+| `/pub/match/cancel` | 없음 | 블라인드 매칭 대기 취소 |
+| `/pub/live/chat` | `{ "liveRoomSeq": 7, "content": "안녕하세요" }` | 라이브 채팅 (1~100자, 금칙어·도배 필터) |
+
+### 구독 (서버 → 클라이언트)
+
+| 목적지 | 구독 권한 | 받는 메시지 |
+|---|---|---|
+| `/sub/chat/{chatRoomSeq}` | 그 방 참여자 | 새 메시지(`ChattingMessageDTO`), 이미지·음성·파일 메시지, `{ type: "CHAT_MESSAGE_UPDATED", message }`, `{ type: "CHAT_MESSAGE_DELETED", chat_message_seq }`, `{ type: "ROOM_MEMBERS_UPDATED" }` |
+| `/sub/user/{loginId}/match` | 본인 아이디만 | 블라인드 매칭 결과 `{ status, roomSeq?, message? }` |
+| `/sub/blind/chat/{roomSeq}` | 그 블라인드 방의 두 참여자 | 블라인드 메시지, 단계 변경(투표·결론) 이벤트 |
+| `/sub/live/{liveRoomSeq}` | 방송 중이고, 방송자이거나 강퇴·차단되지 않은 회원 | `LiveMessageDTO` (`type`: `CHAT`, `SYSTEM`, `ROOM_UPDATE`, `KICKED`, `END`) |
+| `/sub/friends/{memberSeq}` | 로그인 회원 | `"FRIEND_LIST_UPDATED"` (친구 요청 수락 시) |
+| `/sub/notifications/{memberSeq}` | 로그인 회원 | `{ type: "NOTIFICATION_CREATED", notification_seq }` |
+
+블라인드 매칭 결과의 `status` 값은 다음과 같습니다.
+
+| status | 의미 |
+|---|---|
+| `MATCHED` | 매칭 성공. `roomSeq`로 블라인드 채팅방 이동 (진행 중인 방이 있으면 그 방 번호) |
+| `NO_TICKET` | 오늘 무료 횟수를 다 쓰고 이용권도 없음 |
+| `BUSY` | 알고리즘 매칭 대기 중이라 블라인드 매칭을 같이 돌릴 수 없음 |
+| `MAINTENANCE` | 관리자가 매칭을 점검 모드로 꺼 둠 |
+
+---
+
+## 3. REST API
+
+### 3.1. 인증 · 회원가입 · 계정 찾기
+
+| Method | Endpoint | 설명 | 인증 | 요청 |
+|---|---|---|:---:|---|
+| `POST` | `/auth/login` | 로그인, JWT 발급 | 공개 | `{ "id", "pw" }` |
+| `POST` | `/members/signup` | 회원가입 (휴대폰 인증 완료 필요) | 공개 | `{ "login_Id", "password", "name", "nickname", "phone", "email", "gender", "birth_Date", "zipcode", "address1", "address2" }` |
+| `GET` | `/members/idCheck` | 아이디 사용 가능 여부 → `true`/`false` | 공개 | `?loginId=` |
+| `GET` | `/members/nicknameCheck` | 닉네임 사용 가능 여부 → `true`/`false` | 공개 | `?nickname=` |
+| `POST` | `/members/phone/send` | 휴대폰 인증번호 SMS 발송 (3분 유효) | 공개 | `{ "phone" }` |
+| `POST` | `/members/phone/verify` | 인증번호 확인 → `{ verified, message }` | 공개 | `{ "phone", "code" }` |
+| `POST` | `/members/find-id/send` | 아이디 찾기 인증번호 발송 | 공개 | `{ "name", "phone" }` |
+| `POST` | `/members/find-id/verify` | 인증 후 아이디 반환 → `{ success, loginId }` | 공개 | `{ "name", "phone", "code" }` |
+| `POST` | `/members/find-pw/send` | 비밀번호 찾기 인증번호 발송 | 공개 | `{ "loginId", "name", "phone" }` |
+| `POST` | `/members/find-pw/verify` | 비밀번호 찾기 인증번호 확인 | 공개 | `{ "loginId", "name", "phone", "code" }` |
+| `POST` | `/members/find-pw/reset` | 새 비밀번호 설정 (인증 완료 후) | 공개 | `{ "loginId", "name", "phone", "newPassword" }` |
+| `GET` | `/api/members/me/role` | 관리자 여부 → `{ "admin": true }` | 회원 | - |
+
+로그인 응답:
+
+```json
+{ "token": "eyJhbGciOi...", "id": "silhouette01", "role": "USER" }
+```
+
+- 아이디·비밀번호가 틀리면 `401`, 탈퇴(`WITHDRAWN`)·정지(`SUSPENDED`) 계정이면 `403`을 반환합니다.
+- 비밀번호는 SHA-512로 해시해 비교합니다.
+
+### 3.2. 마이페이지
+
+| Method | Endpoint | 설명 | 인증 | 요청 |
+|---|---|---|:---:|---|
+| `GET` | `/api/mypage/me` | 내 기본 정보 (`MyPageDTO`) | 회원 | - |
+| `GET` | `/api/mypage/nickname-check` | 닉네임 사용 가능 여부 → `{ available }` | 회원 | `?nickname=` |
+| `PUT` | `/api/mypage/me` | 닉네임·연락처·이메일·주소 수정 | 회원 | `{ "nickname", "phone", "email", "zipcode", "address1", "address2" }` |
+| `POST` | `/api/mypage/withdraw` | 회원 탈퇴 (비밀번호 확인) | 회원 | `{ "password" }` |
+
+- 닉네임은 영문·숫자·한글 2~20자이며 `admin`, `관리자`를 포함할 수 없습니다. 중복이면 `409`입니다.
+- 휴대전화는 `010-XXXX-XXXX` 형식만 받습니다.
+
+### 3.3. 프로필 · 온보딩
+
+| Method | Endpoint | 설명 | 인증 | 요청 |
+|---|---|---|:---:|---|
+| `GET` | `/api/profile/status` | 온보딩 완료 여부 → `{ completed }` | 회원 | - |
+| `GET` | `/api/profile/basic` | 상단 메뉴용 기본 정보 (닉네임, 성별, 나이) | 회원 | - |
+| `POST` | `/api/profile/images` | 온보딩 프로필 사진 등록 (1장) | 회원 | `multipart`: `files` |
+| `POST` | `/api/profile` | 온보딩 저장 (사진 먼저 등록 필요) → `{ completed: true }` | 회원 | `{ "profile": {...}, "ideal": {...} }` |
+| `GET` | `/api/profile/me` | 내 프로필 + 이상형 + 사진 | 회원 | - |
+| `PUT` | `/api/profile` | 프로필·이상형 수정 → `{ updated: true }` | 회원 | `{ "profile": {...}, "ideal": {...} }` |
+| `GET` | `/api/profile/member/{memberSeq}` | 다른 회원 프로필 (이상형 제외, 차단 관계면 `403`) | 회원 | - |
+| `GET` | `/api/profile/images` | 내 사진 목록 | 회원 | - |
+| `PUT` | `/api/profile/images/{sortOrder}` | 사진 교체 (`sortOrder`는 `1`만 가능) | 회원 | `multipart`: `file` |
+| `GET` | `/api/profile/image/{profileImageSeq}` | 사진 파일 (GCS에서 읽어 바이너리로 반환) | 공개 | - |
+
+`profile` 객체 주요 필드: `mbti`, `job`, `height`, `weight`, `bodyType`, `introduction`, `loveType`, `hobby`, `favorite`, `dislike`, `drinking`, `smoking`, `religion`, `foodPreference`, `faceType`, `skinType`, `militaryStatus`(남성만)
+
+`ideal` 객체 주요 필드 (선택): `ageMin`, `ageMax`, `minHeight`, `maxHeight`, `bodyType`, `mbtiPref`, `smokingPref`, `drinkingPref`, `militaryPref`(여성만, 쉼표 구분), `memo`
+
+- 업로드한 사진은 Sightengine으로 AI 생성 이미지 여부를 검사하고 관리자 사진 심사 대기열에 올라갑니다.
+
+### 3.4. 알고리즘 매칭 · 내 주변 추천
+
+| Method | Endpoint | 설명 | 인증 | 요청 |
+|---|---|---|:---:|---|
+| `POST` | `/matching/ideal/start` | 이상형 매칭 신청 → `IdealMatchResultDTO` | 회원 | - |
+| `GET` | `/matching/ideal/status` | 매칭 상태 확인 (대기 중 주기적으로 호출) | 회원 | - |
+| `POST` | `/matching/ideal/cancel` | 매칭 대기 취소 | 회원 | - |
+| `GET` | `/matching/ideal/ticket` | 남은 매칭 횟수 → `{ dailyLimit, dailyUsed, dailyRemaining, paidTickets }` | 회원 | - |
+| `GET` | `/matching/ideal/room/{chatRoomSeq}/partner` | 매칭 채팅방 상대 프로필 (매칭 방이 아니면 `404`) | 회원 | - |
+| `GET` | `/matching/nearby` | 내 주변 이성 추천 (최대 10명, 호출마다 순서 랜덤) | 회원 | - |
+
+`IdealMatchResultDTO`:
+
+```json
+{ "status": "MATCHED", "partnerSeq": 21, "idealMatchingSeq": 5, "chatRoomSeq": 33, "score": 87.5 }
+```
+
+- `status`: `WAITING`(상대 대기 중) / `MATCHED`(매칭 성공) / `IDLE`(대기열에 없음)
+- 매칭 스케줄러가 10초마다 대기열을 돌며, 내 이상형 조건과 상대 이상형 조건을 서로 비교한 점수로 짝을 정합니다.
+- `/matching/nearby` 응답은 `{ myRegion, members: [...] }`이며, 각 회원의 `nearRank`는 `1`(같은 시·군·구), `2`(같은 시·도), `3`(다른 지역)입니다.
+
+### 3.5. 블라인드 매칭 · 블라인드 채팅
+
+매칭 대기열은 STOMP(`/pub/match/join`)로, 채팅방은 REST로 다룹니다. 실시간 수신은 `/sub/blind/chat/{roomSeq}`입니다.
+
+| Method | Endpoint | 설명 | 인증 | 요청 |
+|---|---|---|:---:|---|
+| `GET` | `/api/blind/match/status` | 오늘 무료 매칭 남은 횟수·이용권 잔여 (`MatchLimitStatusDTO`) | 회원 | - |
+| `GET` | `/api/blind/room/{roomSeq}` | 방 상태 (`BlindRoomStateDTO`) | 회원 | - |
+| `GET` | `/api/blind/room/{roomSeq}/messages` | 이전 메시지 (새로고침 복원) | 회원 | - |
+| `POST` | `/api/blind/room/{roomSeq}/messages` | 메시지 전송 | 회원 | `{ "content", "aiReplySuggestionSeq"? }` |
+| `POST` | `/api/blind/room/{roomSeq}/vote` | GO / STOP 선택 | 회원 | `{ "vote": "GO" \| "STOP" }` |
+| `POST` | `/api/blind/room/{roomSeq}/leave` | 대화 중 나가기 (STOP으로 처리) | 회원 | - |
+| `GET` | `/api/blind/ai/status` | AI 추천 답변 사용 가능 여부 → `{ available }` | 회원 | - |
+| `POST` | `/api/blind/room/{roomSeq}/suggestions` | 상대 마지막 메시지에 대한 답장 추천 3개 | 회원 | - |
+
+`BlindRoomStateDTO` 주요 필드:
+
+| 필드 | 설명 |
+|---|---|
+| `phase` | `CHAT`(대화 중) / `VOTE`(GO·STOP 선택 중) / `DONE`(결론) |
+| `mySlot` | `1` 또는 `2`. 메시지의 `senderSlot`과 같으면 내 메시지 |
+| `remainingSeconds`, `voteRemainingSeconds` | 대화·투표 남은 시간 |
+| `myVote` | `GO` / `STOP` / `LEFT` / `null` |
+| `result` | `CONTINUED`(둘 다 GO) / `ENDED` |
+| `endReason` | `MINE` / `PARTNER_STOP` / `PARTNER_LEFT` / `TIMEOUT` |
+| `linkedChatRoomSeq` | `CONTINUED`일 때 이동할 일반 채팅방 |
+| `partnerNickname`, `partnerAge`, `partnerMbti` … | 상대 프로필 (결론 후 공개) |
+
+- 대화 시간(기본 15분)과 투표 시간(기본 30초)은 `blind.time-limit-min`, `blind.vote-seconds` 또는 관리자 설정으로 바꿉니다.
+- 추천 답변 응답: `[{ "aiReplySuggestionSeq", "tone": "EMPATHY" | "QUESTION" | "HUMOR", "text", "triggerMessageSeq" }]`
+
+### 3.6. 일반 채팅
+
+1:1 채팅과 그룹 채팅을 함께 다룹니다. 메시지 전송은 STOMP `/pub/chat/send`, 수신은 `/sub/chat/{chatRoomSeq}`입니다.
+
+| Method | Endpoint | 설명 | 인증 | 요청 |
+|---|---|---|:---:|---|
+| `GET` | `/api/chat/member-seq` | 내 회원 번호 | 회원 | - |
+| `GET` | `/api/chat/rooms` | 내 채팅방 목록 | 회원 | - |
+| `POST` | `/api/chat/room` | 채팅방 생성 (초대 대상이 2명 이상이면 그룹) | 회원 | `{ "room_name", "invitee_seqs": [12, 15], "matching_seq"? }` |
+| `GET` | `/api/chat/room/{chatRoomSeq}/members` | 참여자 목록 (참여자만) | 회원 | - |
+| `GET` | `/api/chat/room/{chatRoomSeq}/owner` | 내가 방장인지 → `true`/`false` | 회원 | - |
+| `GET` | `/api/chat/messages/{chatRoomSeq}` | 메시지 목록 | 회원 | - |
+| `GET` | `/api/chat/messages/{chatRoomSeq}/attachments` | 첨부파일 목록 | 회원 | - |
+| `POST` | `/api/chat/room/{chatRoomSeq}/image` | 사진 전송 | 회원 | `multipart`: `file` |
+| `POST` | `/api/chat/room/{chatRoomSeq}/voice` | 음성 메시지 전송 | 회원 | `multipart`: `file`, `duration`? |
+| `POST` | `/api/chat/room/{chatRoomSeq}/file` | 파일 전송 | 회원 | `multipart`: `file` |
+| `PUT` | `/api/chat/room/{chatRoomSeq}/messages/{chatMessageSeq}` | 내 메시지 수정 | 회원 | `{ "message_content" }` |
+| `DELETE` | `/api/chat/room/{chatRoomSeq}/messages/{chatMessageSeq}` | 내 메시지 삭제 | 회원 | - |
+| `POST` | `/api/chat/invite` | 채팅방에 회원 초대 | 회원 | `{ "chat_room_seq", "invitee_seq" }` |
+| `GET` | `/api/chat/invitations` | 받은 초대 목록 | 회원 | - |
+| `POST` | `/api/chat/invite/{invitationSeq}/accept` | 초대 수락 | 회원 | - |
+| `POST` | `/api/chat/invite/{invitationSeq}/reject` | 초대 거절 | 회원 | - |
+| `POST` | `/api/chat/room/{chatRoomSeq}/leave` | 채팅방 나가기 | 회원 | - |
+| `POST` | `/api/chat/room/{chatRoomSeq}/delete` | 채팅방 삭제 (방장만) | 회원 | - |
+
+- 업로드·수정·삭제 결과는 REST 응답과 함께 `/sub/chat/{chatRoomSeq}`로도 방송됩니다.
+- 방 참여자가 아니면 `403`을 반환합니다.
+
+### 3.7. 친구
+
+| Method | Endpoint | 설명 | 인증 | 요청 |
+|---|---|---|:---:|---|
+| `GET` | `/api/chat/friends` | 내 친구 목록 | 회원 | - |
+| `GET` | `/api/chat/friends/search` | 친구가 아닌 회원을 아이디로 검색 | 회원 | `?keyword=` |
+| `GET` | `/api/chat/members` | 친구를 닉네임으로 검색 (채팅 초대용) | 회원 | `?keyword=` |
+| `POST` | `/api/chat/friends/request` | 친구 요청 보내기 | 회원 | `{ "friend_member_seq" }` |
+| `GET` | `/api/chat/friends/requests` | 받은 친구 요청 (대기 중) | 회원 | - |
+| `POST` | `/api/chat/friends/requests/{requestSeq}/accept` | 친구 요청 수락 | 회원 | - |
+| `POST` | `/api/chat/friends/requests/{requestSeq}/reject` | 친구 요청 거절 | 회원 | - |
+| `DELETE` | `/api/chat/friends/{friendMemberSeq}` | 친구 삭제 | 회원 | - |
+
+### 3.8. 알림
+
+| Method | Endpoint | 설명 | 인증 | 요청 |
+|---|---|---|:---:|---|
+| `GET` | `/api/notifications` | 내 알림 목록 | 회원 | - |
+| `GET` | `/api/notifications/unread-count` | 읽지 않은 알림 수 | 회원 | - |
+| `POST` | `/api/notifications/{notificationSeq}/read` | 읽음 처리 (본인 알림만) | 회원 | - |
+
+- 새 알림이 생기면 `/sub/notifications/{memberSeq}`로 `{ type: "NOTIFICATION_CREATED", notification_seq }`를 보냅니다.
+- `notification_type`: `FRIEND_REQUEST`, `FRIEND_ACCEPTED`, `FRIEND_REJECTED`, `CHAT_INVITE` 등
+
+### 3.9. 라이브 방송
+
+| Method | Endpoint | 설명 | 인증 | 요청 |
+|---|---|---|:---:|---|
+| `POST` | `/api/upload/thumbnail` | 방송 썸네일 업로드 (jpg·png·webp) → `{ thumbnailUrl }` | 회원 | `multipart`: `file` |
+| `POST` | `/api/live` | 방송 시작 → `{ liveRoomSeq, token, url, myMemberSeq }` | 회원 | `{ "title", "description", "category", "hashtags": [], "thumbnailUrl" }` |
+| `GET` | `/api/live` | 방송 중 목록 (시청자 수 순, 페이지당 20개) | 회원 | `?keyword=&category=&page=1` |
+| `GET` | `/api/live/{liveRoomSeq}` | 방송 상세 (`LiveRoomDTO`) | 회원 | - |
+| `GET` | `/api/live/member/{memberSeq}` | 방송자·채팅 작성자 프로필 모달 | 회원 | - |
+| `POST` | `/api/live/{liveRoomSeq}/join` | 시청 입장 → `{ token, url, room, myMemberSeq }` | 회원 | - |
+| `POST` | `/api/live/{liveRoomSeq}/resume` | 방송자 재입장 (다른 화면에서 돌아올 때) | 방송자 | - |
+| `PUT` | `/api/live/{liveRoomSeq}` | 방송 정보 수정 (시청자에게 `ROOM_UPDATE` 전송) | 방송자 | `{ "title", "description", "category", "hashtags", "thumbnailUrl" }` |
+| `POST` | `/api/live/{liveRoomSeq}/end` | 방송 종료 | 방송자 | - |
+| `GET` | `/api/live/{liveRoomSeq}/viewers` | 현재 시청자 목록 | 방송자 | - |
+| `POST` | `/api/live/{liveRoomSeq}/kick/{memberSeq}` | 이번 방송에서 강퇴 | 방송자 | - |
+| `GET` | `/api/live/{liveRoomSeq}/kick` | 이번 방송 강퇴 목록 | 방송자 | - |
+| `DELETE` | `/api/live/{liveRoomSeq}/kick/{memberSeq}` | 강퇴 취소 | 방송자 | - |
+| `GET` | `/api/live/ban` | 내 차단 목록 | 회원 | - |
+| `POST` | `/api/live/ban/{memberSeq}` | 차단 (내 모든 방송, 시청 중이면 강퇴) | 회원 | - |
+| `DELETE` | `/api/live/ban/{memberSeq}` | 차단 해제 | 회원 | - |
+| `POST` | `/api/live/{liveRoomSeq}/report` | 방송·채팅 신고 | 회원 | `{ "liveChatSeq"?, "reason": "ADULT" \| "ABUSE" \| "SPAM" \| "ETC", "detail" }` |
+| `POST` | `/api/livekit/webhook` | LiveKit Cloud 웹훅 수신 | LiveKit 서명 | LiveKit Webhook 본문 |
+
+- `category`: `TALK`, `MUKBANG`, `MUSIC`, `TRAVEL`, `STUDY`, `ETC`
+- `token`, `url`로 프론트가 LiveKit Cloud에 직접 연결합니다. 방송자는 송출 권한, 시청자는 시청 권한만 받습니다.
+- 동시 시청자는 `live.max-viewers`(기본 50명)로 제한합니다.
+- 웹훅은 `participant_joined`, `participant_left` 이벤트로 시청자 수와 입장·퇴장 안내를 갱신합니다. `LiveScheduler`가 10초마다 연결이 끊긴 방송을 정리합니다.
+- 방송이 끝나면 `/sub/live/{liveRoomSeq}`로 `type: "END"` 메시지를 보냅니다. (`endedBy`: `HOST` / `TIMEOUT` / `ADMIN`)
+
+### 3.10. 이용권 · 결제
+
+PortOne(V2) 결제창으로 결제하고, 서버가 PortOne API로 결제 금액을 다시 확인한 뒤 이용권을 지급합니다.
+
+| Method | Endpoint | 설명 | 인증 | 요청 |
+|---|---|---|:---:|---|
+| `GET` | `/api/ticket/products` | 판매 중인 이용권 상품 | 회원 | - |
+| `GET` | `/api/ticket/wallet` | 내 이용권·마일리지 잔액 → `{ ticketBalance, mileageBalance }` | 회원 | - |
+| `GET` | `/api/ticket/payments` | 내 결제 내역 | 회원 | - |
+| `POST` | `/api/ticket/prepare` | 주문 생성 (마일리지 차감 금액 계산) → `PaymentDTO` | 회원 | `{ "ticketProductSeq", "mileageUsed" }` |
+| `POST` | `/api/ticket/complete` | 결제 검증 후 이용권 지급 → `MemberWalletDTO` | 회원 | `{ "pgTransactionId" }` |
+| `POST` | `/api/ticket/cancel` | 환불 (7일 이내, 지급분 미사용 시) → `MemberWalletDTO` | 회원 | `{ "pgTransactionId" }` |
+
+결제 흐름:
+
+```text
+1. POST /api/ticket/prepare        → 서버가 주문(결제 대기) 생성, 결제 금액 확정
+2. PortOne.requestPayment(...)     → 프론트에서 PortOne 결제창 호출
+3. POST /api/ticket/complete       → 서버가 GET https://api.portone.io/payments/{id}로
+                                     상태(PAID)·금액을 확인한 뒤 이용권 지급
+```
+
+- 실제 결제 금액은 1원 이상이어야 하며, 마일리지는 상품 가격과 보유 마일리지를 넘을 수 없습니다.
+- 이미 처리한 결제, 사용한 이용권, 이미 쓴 적립 마일리지가 있으면 `409`를 반환합니다.
+
+### 3.11. 커뮤니티 게시판 · 댓글 · 북마크
+
+게시판은 `boardType`으로 구분합니다. `FREE`(자유게시판, 카테고리: 자유·연애고민·데이트후기), `ANON`(익명게시판)
+
+| Method | Endpoint | 설명 | 인증 | 요청 |
+|---|---|---|:---:|---|
+| `GET` | `/api/posts` | 게시글 목록 (페이지) | 회원 | `?boardType=FREE&category=&searchType=&keyword=&page=1&size=10` |
+| `POST` | `/api/posts` | 게시글 작성 (첨부파일 가능) → 글 번호 | 회원 | `multipart`: `boardType`, `category`, `title`, `content`, `files`? |
+| `GET` | `/api/posts/{postSeq}` | 게시글 상세 (조회수 +1, `mine` 계산) | 회원 | - |
+| `GET` | `/api/posts/{postSeq}/edit` | 수정 화면용 원본 (작성자만) | 회원 | - |
+| `PUT` | `/api/posts/{postSeq}` | 게시글 수정 (작성자만) | 회원 | `{ "category", "title", "content" }` |
+| `DELETE` | `/api/posts/{postSeq}` | 게시글 삭제 (작성자만) | 회원 | - |
+| `GET` | `/api/posts/{postSeq}/files` | 첨부파일 목록 | 회원 | - |
+| `GET` | `/api/posts/files/{postFileSeq}/download` | 첨부파일 다운로드 (GCS) | 회원 | - |
+| `GET` | `/api/posts/{postSeq}/recommend` | 추천 여부·추천 수 → `{ liked, recommendCount }` | 회원 | - |
+| `POST` | `/api/posts/{postSeq}/recommend` | 추천 토글 → `{ liked, recommendCount }` | 회원 | - |
+| `GET` | `/api/posts/{postSeq}/comments` | 댓글 목록 (대댓글은 `replies` 안에) | 회원 | - |
+| `POST` | `/api/posts/{postSeq}/comments` | 댓글·대댓글 작성 → 댓글 번호 | 회원 | `{ "content", "parentPostCommentSeq"? }` |
+| `PUT` | `/api/posts/{postSeq}/comments/{postCommentSeq}` | 댓글 수정 | 회원 | `{ "content" }` |
+| `DELETE` | `/api/posts/{postSeq}/comments/{postCommentSeq}` | 댓글 삭제 | 회원 | - |
+| `GET` | `/api/bookmarks/posts/{postSeq}` | 북마크 여부 → `{ bookmarked }` | 회원 | - |
+| `POST` | `/api/bookmarks/posts/{postSeq}` | 북마크 토글 → `{ bookmarked }` | 회원 | - |
+| `GET` | `/api/bookmarks/me` | 내 북마크 목록 → `{ list, totalCount, page, totalPages, size }` | 회원 | `?page=1` |
+
+- 익명게시판 글은 작성자 아이디·사진을 응답에서 뺍니다 (`writerName`은 `익명`).
+
+### 3.12. 고객센터 (공지 · FAQ · Q&A)
+
+| Method | Endpoint | 설명 | 인증 | 요청 |
+|---|---|---|:---:|---|
+| `GET` | `/api/notices` | 공지 목록 (고정 공지 우선) | 공개 | `?searchType=&keyword=&page=1&size=10` |
+| `GET` | `/api/notices/{noticeSeq}` | 공지 상세 (조회수 +1) | 공개 | - |
+| `GET` | `/api/notices/{noticeSeq}/edit` | 수정 화면용 원본 | 관리자 | - |
+| `POST` | `/api/notices` | 공지 작성 → `{ noticeSeq }` | 관리자 | `{ "title", "content", "isPinned": "Y" \| "N" }` |
+| `PUT` | `/api/notices/{noticeSeq}` | 공지 수정 | 관리자 | `{ "title", "content", "isPinned" }` |
+| `DELETE` | `/api/notices/{noticeSeq}` | 공지 삭제 (소프트 삭제) | 관리자 | - |
+| `GET` | `/api/faqs/categories` | FAQ 카테고리 목록 | 공개 | - |
+| `GET` | `/api/faqs` | FAQ 목록 (관리자는 숨김 항목 포함) | 공개 | `?category=` |
+| `GET` | `/api/faqs/{faqSeq}/edit` | 수정 화면용 원본 | 관리자 | - |
+| `POST` | `/api/faqs` | FAQ 등록 → `{ faqSeq }` | 관리자 | `{ "category", "question", "answer", "sortOrder", "isActive" }` |
+| `PUT` | `/api/faqs/{faqSeq}` | FAQ 수정 | 관리자 | `FaqDTO` |
+| `DELETE` | `/api/faqs/{faqSeq}` | FAQ 삭제 | 관리자 | - |
+| `GET` | `/api/qnas` | Q&A 목록 (`mine=true`면 내 글만) | 회원 | `?page=1&size=10&mine=false` |
+| `POST` | `/api/qnas` | 문의 작성 → `{ qnaSeq }` | 회원 | `{ "title", "content", "isSecret": "Y" \| "N", "secretPassword"? }` |
+| `GET` | `/api/qnas/{qnaSeq}` | 문의 상세 (비밀글이면 `locked: true`로 내용 숨김) | 회원 | - |
+| `POST` | `/api/qnas/{qnaSeq}/verify` | 비밀글 비밀번호 확인 → 문의 상세 | 회원 | `{ "password" }` |
+| `GET` | `/api/qnas/{qnaSeq}/edit` | 수정 화면용 원본 (작성자만) | 회원 | - |
+| `PUT` | `/api/qnas/{qnaSeq}` | 문의 수정 (답변 전, 작성자만) | 회원 | `QnaDTO` |
+| `DELETE` | `/api/qnas/{qnaSeq}` | 문의 삭제 | 회원 | - |
+| `POST` | `/api/qnas/{qnaSeq}/answer` | 답변 등록 (`answerStatus` → `DONE`) | 관리자 | `{ "content" }` |
+| `PUT` | `/api/qnas/{qnaSeq}/answer` | 답변 수정 | 관리자 | `{ "content" }` |
+| `DELETE` | `/api/qnas/{qnaSeq}/answer` | 답변 삭제 | 관리자 | - |
+
+- 비밀글 비밀번호는 BCrypt로 암호화해 저장하며 응답에 포함하지 않습니다.
+
+### 3.13. 신고
+
+게시글·댓글 신고입니다. 라이브 신고는 [3.9](#39-라이브-방송)를 참고하세요.
+
+| Method | Endpoint | 설명 | 인증 | 요청 |
+|---|---|---|:---:|---|
+| `POST` | `/api/reports` | 신고 접수 → `{ reportSeq }` | 회원 | `{ "targetType": "POST" \| "COMMENT", "targetSeq", "reasonType", "reasonDetail" }` |
+| `GET` | `/api/reports/check` | 이미 신고했는지 → `{ reported }` | 회원 | `?targetType=POST&targetSeq=39` |
+| `GET` | `/api/reports/me` | 내 신고 내역 (페이지) | 회원 | `?page=1&size=10` |
+
+- `reasonType`: `SPAM`, `ABUSE`, `OBSCENE`, `FRAUD`, `PRIVACY`, `ETC`
+- 신고 당시 내용을 사본(`targetContent`)으로 저장하므로 원글이 바뀌어도 관리자가 확인할 수 있습니다.
+
+### 3.14. 이벤트 · 출석체크
+
+| Method | Endpoint | 설명 | 인증 | 요청 |
+|---|---|---|:---:|---|
+| `GET` | `/api/attendance/weekly` | 이번 주 출석 현황 (월~일, 연속 출석, 보유 마일리지·이용권) | 회원 | - |
+| `POST` | `/api/attendance/check` | 오늘 출석 (마일리지·이용권 지급) | 회원 | - |
+| `POST` | `/api/event/roulette` | 하루 1회 룰렛 → `{ rewardMileage, currentMileage, fortune }` | 회원 | - |
+| `GET` | `/api/event/quest-status` | 퀘스트(테스트 3종, 첫 블라인드 채팅) 달성 상태 | 회원 | - |
+| `POST` | `/api/event/all-tests-reward` | 테스트 3종 완료 보상 (이용권 1장) | 회원 | - |
+| `POST` | `/api/event/first-chat-reward` | 첫 블라인드 채팅 완주 보상 (마일리지 50) | 회원 | - |
+| `POST` | `/api/event/food-test` | 음식 취향 테스트 결과 저장 | 회원 | `{ "resultType", "resultTitle", "resultEmoji", "tags", "recommendMenu", "answers" }` |
+| `GET` | `/api/event/food-test/latest` | 최근 음식 취향 테스트 결과 | 회원 | - |
+| `POST` | `/api/event/love-value-test` | 연애 가치관 테스트 결과 저장 | 회원 | `{ "resultType", "resultTitle", "resultEmoji", "tags", "idealMatchDesc", "answers" }` |
+| `GET` | `/api/event/love-value-test/latest` | 최근 연애 가치관 테스트 결과 | 회원 | - |
+| `POST` | `/api/event/mbti-test` | MBTI 연애 스타일 결과 저장 | 회원 | `{ "mbtiType", "resultTitle", "resultEmoji", "tags", "bestMatchMbti", "matchDesc", "answers" }` |
+| `GET` | `/api/event/mbti-test/latest` | 최근 MBTI 연애 스타일 결과 | 회원 | - |
+
+### 3.15. AI 챗봇
+
+| Method | Endpoint | 설명 | 인증 | 요청 |
+|---|---|---|:---:|---|
+| `POST` | `/api/chatbot/chat` | 사이트 이용 안내, 지역별 맛집·데이트 장소 추천 | 회원 | `{ "question", "conversation"? }` |
+
+```json
+// 요청
+{ "question": "강남역 근처 분위기 좋은 파스타집 추천해줘", "conversation": "이전 대화 요약(선택)" }
+
+// 응답
+{ "answer": "강남역 근처에서 데이트하기 좋은 파스타집을 추천해 드릴게요! ..." }
+```
+
+- 시스템 프롬프트로 역할을 **사이트 안내와 맛집·데이트 장소 추천**으로 제한합니다. 다른 질문은 정해진 안내 문구로 거절합니다.
+- `ai.models` 목록의 모델을 순서대로 쓰고, 첫 모델이 `ai.hedge-ms`(기본 8초) 안에 답하지 않으면 다음 모델도 함께 호출합니다.
+
+### 3.16. AI 외모 테스트
+
+| Method | Endpoint | 설명 | 인증 | 요청 |
+|---|---|---|:---:|---|
+| `GET` | `/api/beauty-test/me/status` | 테스트 가능 여부 (주 1회) → `{ canTest, nextAvailableAt, nextAvailableText }` | 회원 | - |
+| `POST` | `/api/beauty-test` | 사진 1~4장 분석 (동일 인물 확인 후 평균 점수) | 회원 | `multipart`: `files` |
+| `GET` | `/api/beauty-test/me/latest` | 내 최신 결과 (없으면 `{ "result": null }`) | 회원 | - |
+| `GET` | `/api/beauty-test/me` | 내 테스트 기록 전체 (최신순) | 회원 | - |
+
+결과(`BeautyTestDTO`): `score`(1.00~5.00), `score100`, `grade`(`S`/`A`/`B`/`C`/`D`), `photoCount`, `photoScores`
+
+- `ai.server.url`이 비어 있거나 AI 서버가 응답하지 않으면 `503`을 반환합니다.
+
+### 3.17. 관리자
+
+모든 API는 **관리자 토큰**이 필요합니다.
+
+#### 회원 · 블랙리스트
+
+| Method | Endpoint | 설명 | 요청 |
+|---|---|---|---|
+| `GET` | `/api/admin/members` | 회원 목록 (상태, 블랙리스트 정보 포함) | - |
+| `DELETE` | `/api/admin/members/{memberSeq}` | 회원 삭제 | - |
+| `POST` | `/api/admin/blacklist` | 블랙리스트 등록 (계정 `SUSPENDED`) | `{ "memberSeq", "blacklistReason" }` |
+| `POST` | `/api/admin/blacklist/release/{memberSeq}` | 회원 번호로 블랙리스트 해제 | - |
+| `GET` | `/api/admin/blacklist` | 블랙리스트 목록 (페이지) | `?activeOnly=true&page=1&size=10` |
+| `PUT` | `/api/admin/blacklist/{blacklistSeq}/release` | 블랙리스트 번호로 해제 | - |
+
+#### 신고 처리
+
+| Method | Endpoint | 설명 | 요청 |
+|---|---|---|---|
+| `GET` | `/api/admin/reports` | 게시글·댓글 신고 목록 | `?status=WAITING\|DONE\|REJECTED&page=1&size=10` |
+| `PUT` | `/api/admin/reports/{reportSeq}` | 신고 처리 (반려 / 처리, 대상 삭제, 블랙리스트 지정) | `{ "action": "REJECT" \| "DONE", "adminMemo", "deleteTarget", "blacklist", "blacklistDays": 7 \| 30 \| 0, "blacklistReason" }` |
+| `GET` | `/api/admin/live/report` | 라이브 신고 목록 | `?status=WAIT\|DONE&page=1` |
+| `POST` | `/api/admin/live/report/{liveReportSeq}/done` | 라이브 신고 처리 완료 | - |
+| `POST` | `/api/admin/live/report/{liveReportSeq}/kick` | 신고된 채팅 작성자를 그 방송에서 강퇴 | - |
+| `POST` | `/api/admin/live/{liveRoomSeq}/end` | 방송 강제 종료 | - |
+
+#### 금칙어 · 프로필 사진 심사
+
+| Method | Endpoint | 설명 | 요청 |
+|---|---|---|---|
+| `GET` | `/api/admin/banned-words` | 금칙어 목록 | - |
+| `POST` | `/api/admin/banned-words` | 금칙어 추가 | `{ "word", "category", "replacement" }` |
+| `DELETE` | `/api/admin/banned-words/{seq}` | 금칙어 삭제 | - |
+| `GET` | `/api/admin/photo-reviews` | 프로필 사진 심사 목록 | `?status=ALL\|WAITING\|APPROVED\|REJECTED` |
+| `POST` | `/api/admin/photo-reviews/{seq}/ai-check` | Sightengine으로 AI 생성 여부 다시 검사 | - |
+| `POST` | `/api/admin/photo-reviews/analyze-file` | 임의 이미지 AI 생성 여부 검사 (테스트용) | `multipart`: `file` |
+| `POST` | `/api/admin/photo-reviews/decide` | 승인·반려 결정 | `{ "photoReviewSeq", "status": "APPROVED" \| "REJECTED", "rejectReason"? }` |
+
+#### 매칭 설정 · 통계
+
+| Method | Endpoint | 설명 | 요청 |
+|---|---|---|---|
+| `GET` | `/api/admin/blind-config` | 매칭 설정 조회 | - |
+| `PUT` | `/api/admin/blind-config` | 매칭 설정 변경 | `{ "timeLimitMin", "voteSeconds", "dailyMatchLimit", "idealDailyLimit", "matchingEnabled" }` |
+| `GET` | `/api/admin/stats/weekly` | 한 주 통계 → `{ weekStart, weekEnd, inProgress, summary, prevSummary, gender, age, region }` | `?weekStart=2026-11-23` (생략 시 이번 주) |
+| `GET` | `/api/admin/stats/trend` | 주간 추이 | `?weeks=8` (4~26) |
+
+- `matchingEnabled`를 `false`로 바꾸면 블라인드 매칭 요청에 `MAINTENANCE`를 보냅니다.
+
+---
+
+## 4. 외부 연동 API
+
+| 서비스 | 용도 | 연동 방식 | 설정 키 |
+|---|---|---|---|
+| **Google Gemini** | AI 챗봇, 블라인드 채팅 추천 답변 | Spring AI 2.0.1 (`spring-ai-starter-model-google-genai`) | `spring.ai.google.genai.api-key`, `spring.ai.google.genai.chat.options.model`, `ai.models`, `ai.hedge-ms`, `ai.timeout-ms` |
+| **LiveKit Cloud** | 라이브 영상·음성 송출/시청 (WebRTC SFU) | 서버 `io.livekit:livekit-server` (토큰 발급, 방 삭제, 웹훅 검증) / 프론트 `livekit-client`, `@livekit/components-react` | `livekit.url`, `livekit.api-key`, `livekit.api-secret`, `live.max-viewers` |
+| **Google Cloud Storage** | 프로필 사진, 게시글 첨부, 채팅 첨부, 라이브 썸네일 | `google-cloud-storage` (서비스 계정 키) | `gcp.credentials.location`, `gcp.project.id`, `gcp.bucket` |
+| **PortOne V2** | 이용권 결제·환불 | 프론트 `@portone/browser-sdk` 결제창 / 서버 `api.portone.io` 결제 조회·취소 | `portone.api-secret` (서버), `VITE_PORTONE_STORE_ID`, `VITE_PORTONE_CHANNEL_KEY` (프론트) |
+| **Solapi** | 휴대폰 인증번호 SMS (회원가입, 아이디·비밀번호 찾기) | `net.nurigo:sdk` | `solapi.api-key`, `solapi.api-secret`, `solapi.sender` |
+| **Sightengine** | 프로필 사진 AI 생성 이미지 탐지 (`genai` 모델) | `RestTemplate` 멀티파트 / URL 검사 | `sightengine.api.url`, `sightengine.api.user`, `sightengine.api.secret` |
+| **AI 외모 분석 서버** | 동일 인물 확인, 외모 점수 산출 | `RestClient`로 `{ai.server.url}/predict` 호출 (별도 Python 서버) | `ai.server.url` |
+| **카카오(다음) 우편번호** | 회원가입·마이페이지 주소 검색 → 내 주변 추천에 사용 | 프론트에서 스크립트 로드, 키 불필요 | - |
+
+### LiveKit 웹훅 등록
+
+LiveKit Cloud는 `localhost`로 웹훅을 보낼 수 없습니다. 로컬에서 시청자 수·입장 안내·끊긴 방송 자동 종료를 확인하려면 터널이 필요합니다.
+
+1. `ngrok http 80` 실행
+2. LiveKit Cloud → Settings → Webhooks에 `https://<ngrok 주소>/api/livekit/webhook` 등록 (서명 키 = `livekit.api-key`)
+3. 시청자로 입장했을 때 서버 콘솔에 `LiveKit webhook 수신`이 찍히면 정상
+
+배포 서버에서는 ngrok 없이 배포 주소로 등록합니다.

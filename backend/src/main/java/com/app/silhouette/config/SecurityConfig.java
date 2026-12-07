@@ -12,7 +12,6 @@ public class SecurityConfig {
 
     @Bean
     public SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
-        System.out.println(">>> SecurityConfig 로딩됨");
         http
             .csrf(csrf -> csrf.disable())
             .cors(cors -> {})

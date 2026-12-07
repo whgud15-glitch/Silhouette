@@ -10,9 +10,10 @@ public class CORSConfig implements WebMvcConfigurer {
 
    // 허용할 프론트 주소 (REST·WebSocket 공통)
    // 로컬 Vite + 같은 네트워크 팀원 PC + Firebase Hosting 배포 주소
-   public static final String DEFAULT_ALLOWED_ORIGINS =
-         "http://localhost:5173,http://127.0.0.1:5173,http://10.*:5173,http://192.168.*:5173,"
-         + "https://practice-a3e5c.web.app,https://practice-a3e5c.firebaseapp.com";
+	public static final String DEFAULT_ALLOWED_ORIGINS =
+			   "http://localhost:5173,http://127.0.0.1:5173,http://10.*:5173,http://192.168.*:5173,"
+					   + "https://silhouette-d020d.web.app,https://silhouette-d020d.firebaseapp.com,"
+					   + "https://silhouette.love";
 
    private final String[] allowedOrigins;
 
