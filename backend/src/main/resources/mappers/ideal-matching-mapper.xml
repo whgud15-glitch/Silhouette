@@ -83,7 +83,9 @@
 	<!-- 후보 조회 → 점수 계산 → 최고 점수 1명 (동점이면 랜덤)       -->
 	<!--                                                        -->
 	<!-- 이상형은 온보딩에서 저장하는 IDEAL_TYPE(LOGIN_ID 기준)을 사용 -->
-	<!-- 이상형을 입력하지 않았거나 비어 있는 항목은 "상관없음"으로 본다 -->
+	<!-- 이상형을 입력하지 않았거나 비어 있는 항목은 점수에서 뺀다       -->
+	<!-- 이상형에서 "상관없음"을 직접 고른 항목은 만점(가중치 전부)으로 넣는다 -->
+	<!--   (흡연·음주·병역의 '상관없음', MBTI 16개 전부 선택)             -->
 	<!--   필수 조건 : 이성 / 서로의 나이 범위 / 서로 차단 X / 이미 친구 X / 최근 7일 내 매칭 X -->
 	<!--   점수 항목 : 키, MBTI, 흡연, 음주, 병역, 체형 (가중치는 SYS_MATCHING_CONFIG) -->
 	<!--   상호 점수 = √(나→상대 × 상대→나) 가 기준점 이상                  -->
@@ -163,34 +165,37 @@
             SELECT MEMBER_SEQ, #{memberSeq} FROM cand
         ),
         item AS (
-            /* A_* : 이 항목을 점수에 반영하는지(가중치, 상관없음이면 0) */
-            /* H_* : 상대 프로필이 조건에 맞는지(1/0) */
+            /* A_* : 이 항목을 점수에 반영하는지(가중치, 입력 안 했으면 0) */
+            /* H_* : 상대 프로필이 조건에 맞는지(1/0). '상관없음'을 골랐으면 항상 1(만점) */
             SELECT d.FROM_SEQ, d.TO_SEQ,
                 CASE WHEN it.MIN_HEIGHT IS NOT NULL OR it.MAX_HEIGHT IS NOT NULL THEN c.W_HEIGHT ELSE 0 END AS A_HEIGHT,
                 CASE WHEN tp.HEIGHT BETWEEN NVL(it.MIN_HEIGHT, 0) AND NVL(it.MAX_HEIGHT, 300) THEN 1 ELSE 0 END AS H_HEIGHT,
 
                 CASE WHEN it.MBTI_PREF IS NOT NULL THEN c.W_MBTI ELSE 0 END AS A_MBTI,
                 /* 목록은 'ENFP, INTJ' 처럼 쉼표+공백으로 저장됨 → 공백 제거 후 비교 */
-                CASE WHEN INSTR(',' || REPLACE(it.MBTI_PREF, ' ') || ',', ',' || tp.MBTI || ',') > 0 THEN 1 ELSE 0 END AS H_MBTI,
+                /* 마이페이지의 MBTI '상관없음'은 16개 전부로 저장됨(쉼표 15개) → 상대 MBTI와 관계없이 만점 */
+                CASE WHEN REGEXP_COUNT(it.MBTI_PREF, ',') >= 15 THEN 1
+                     WHEN INSTR(',' || REPLACE(it.MBTI_PREF, ' ') || ',', ',' || tp.MBTI || ',') > 0 THEN 1 ELSE 0 END AS H_MBTI,
 
-                /* 흡연: '비흡연자만' 일 때만 반영 */
-                CASE WHEN it.SMOKING_PREF = '비흡연자만' THEN c.W_SMOKING ELSE 0 END AS A_SMOKING,
-                CASE WHEN tp.SMOKING = '비흡연' THEN 1 ELSE 0 END AS H_SMOKING,
+                /* 흡연: '비흡연자만'이면 비흡연일 때 만점, '상관없음'이면 항상 만점 */
+                CASE WHEN it.SMOKING_PREF IN ('비흡연자만', '상관없음') THEN c.W_SMOKING ELSE 0 END AS A_SMOKING,
+                CASE WHEN it.SMOKING_PREF = '상관없음' THEN 1
+                     WHEN tp.SMOKING = '비흡연' THEN 1 ELSE 0 END AS H_SMOKING,
 
-                /* 음주: 이상형 선택지 ↔ 프로필 선택지 매핑 */
-                CASE WHEN it.DRINKING_PREF IS NOT NULL AND it.DRINKING_PREF <> '상관없음' THEN c.W_DRINKING ELSE 0 END AS A_DRINKING,
+                /* 음주: 이상형 선택지 ↔ 프로필 선택지 매핑, '상관없음'이면 항상 만점 */
+                CASE WHEN it.DRINKING_PREF IS NOT NULL THEN c.W_DRINKING ELSE 0 END AS A_DRINKING,
                 CASE
+                    WHEN it.DRINKING_PREF = '상관없음' THEN 1
                     WHEN it.DRINKING_PREF = '안 마시는 분'   AND tp.DRINKING = '안 마셔요' THEN 1
                     WHEN it.DRINKING_PREF = '가끔 마시는 분' AND tp.DRINKING = '가끔'     THEN 1
                     WHEN it.DRINKING_PREF = '잘 마시는 분'   AND tp.DRINKING = '자주'     THEN 1
                     ELSE 0
                 END AS H_DRINKING,
 
-                /* 병역: 이상형(여성 선택, 여러 개) ↔ 프로필(남성 입력). '상관없음'이 있으면 반영 안 함 */
-                CASE WHEN it.MILITARY_PREF IS NOT NULL
-                      AND INSTR(',' || REPLACE(it.MILITARY_PREF, ' ') || ',', ',상관없음,') = 0
-                     THEN c.W_MILITARY ELSE 0 END AS A_MILITARY,
-                                CASE WHEN INSTR(',' || REPLACE(it.MILITARY_PREF, ' ') || ',', ',' || REPLACE(tp.MILITARY_STATUS, ' ') || ',') > 0
+                /* 병역: 이상형(여성 선택, 여러 개) ↔ 프로필(남성 입력). '상관없음'이 있으면 항상 만점 */
+                CASE WHEN it.MILITARY_PREF IS NOT NULL THEN c.W_MILITARY ELSE 0 END AS A_MILITARY,
+                CASE WHEN INSTR(',' || REPLACE(it.MILITARY_PREF, ' ') || ',', ',상관없음,') > 0 THEN 1
+                     WHEN INSTR(',' || REPLACE(it.MILITARY_PREF, ' ') || ',', ',' || REPLACE(tp.MILITARY_STATUS, ' ') || ',') > 0
                      THEN 1 ELSE 0 END AS H_MILITARY,
 
                 /* 체형: 이상형(여러 개, 'A, B') ↔ 프로필(1개). 상대가 체형을 입력하지 않았으면 반영 안 함 */
@@ -205,7 +210,7 @@
             CROSS JOIN cfg c
         ),
         dir_score AS (
-            /* 반영할 항목이 하나도 없으면(전부 상관없음) 100점 */
+            /* 반영할 항목이 하나도 없으면(전부 미입력) 100점 */
             SELECT FROM_SEQ, TO_SEQ,
                                 NVL( (A_HEIGHT*H_HEIGHT + A_MBTI*H_MBTI + A_SMOKING*H_SMOKING + A_DRINKING*H_DRINKING
                       + A_MILITARY*H_MILITARY + A_BODY*H_BODY)
