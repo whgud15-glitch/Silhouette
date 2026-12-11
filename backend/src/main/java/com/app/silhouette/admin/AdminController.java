@@ -18,7 +18,8 @@ import org.springframework.web.multipart.MultipartFile;
 @RestController
 @RequestMapping("/api/admin")
 public class AdminController {
-
+	
+	// yml update
 	private final AdminService adminService;
 
 	public AdminController(AdminService adminService) {
