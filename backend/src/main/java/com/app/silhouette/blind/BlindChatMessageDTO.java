@@ -13,6 +13,7 @@ public class BlindChatMessageDTO {
     private Long sender_seq;              // 서버 내부용 (응답에서 제외)
     private Integer sender_slot;          // 1 / 2 (내 슬롯과 같으면 내 메시지)
     private String content;
+    private String raw_content;             // 금칙어 필터링 전 원문 (신고 증거 보존용, 응답에서 제외)
     private Long ai_reply_suggestion_seq;   // AI 추천을 골라서 보낸 경우
     private String filtered_yn;             // 금칙어 치환 여부 (Y / N)
     private Timestamp sent_at;
@@ -35,6 +36,10 @@ public class BlindChatMessageDTO {
 
     public String getContent() { return content; }
     public void setContent(String content) { this.content = content; }
+
+    @JsonIgnore
+    public String getRawContent() { return raw_content; }
+    public void setRawContent(String raw_content) { this.raw_content = raw_content; }
 
     @JsonIgnore
     public Long getAiReplySuggestionSeq() { return ai_reply_suggestion_seq; }

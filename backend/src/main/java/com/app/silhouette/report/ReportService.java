@@ -19,7 +19,7 @@ import com.app.silhouette.commons.AuthMemberService;
 @Service
 public class ReportService {
 
-    public static final List<String> TARGET_TYPES = List.of("POST", "COMMENT");
+    public static final List<String> TARGET_TYPES = List.of("POST", "COMMENT", "BLIND_CHAT");
     public static final List<String> REASON_TYPES = List.of("SPAM", "ABUSE", "OBSCENE", "FRAUD", "PRIVACY", "ETC");
 
     private static final int MAX_DETAIL = 300;              // 상세 사유 글자 수
@@ -52,29 +52,58 @@ public class ReportService {
             throw bad("상세 사유는 " + MAX_DETAIL + "자까지 입력할 수 있어요.");
         }
 
-        // 신고 대상 찾기 (작성자 + 내용)
-        ReportTargetDTO target = findTarget(targetType, targetSeq);
         Long mySeq = me.getMemberSeq();
+        Long reportedSeq;
+        String targetContent;
 
-        if (Objects.equals(target.getMemberSeq(), mySeq)) {
-            throw bad("본인이 쓴 글이나 댓글은 신고할 수 없어요.");
-        }
-        if (alreadyReported(mySeq, targetType, targetSeq)) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "이미 신고한 글이에요.");
+        if ("BLIND_CHAT".equals(targetType)) {
+            Map<String, Object> members = reportDAO.selectBlindRoomMembers(targetSeq);
+            if (members == null) {
+                throw new ResponseStatusException(HttpStatus.NOT_FOUND, "존재하지 않는 블라인드 채팅방이에요.");
+            }
+            Long member1 = toLong(members.get("MEMBER_SEQ_1"));
+            Long member2 = toLong(members.get("MEMBER_SEQ_2"));
+            if (Objects.equals(mySeq, member1)) {
+                reportedSeq = member2;
+            } else if (Objects.equals(mySeq, member2)) {
+                reportedSeq = member1;
+            } else {
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN, "참여한 블라인드 채팅방만 신고할 수 있어요.");
+            }
+            if (reportedSeq == null) {
+                throw bad("신고 대상 상대방을 확인할 수 없어요.");
+            }
+            if (alreadyReported(mySeq, targetType, targetSeq)) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "이미 신고한 블라인드 채팅방이에요.");
+            }
+            targetContent = buildBlindEvidenceSnapshot(targetSeq, reportedSeq);
+        } else {
+            // 신고 대상 찾기 (작성자 + 내용)
+            ReportTargetDTO target = findTarget(targetType, targetSeq);
+            reportedSeq = target.getMemberSeq();
+
+            if (Objects.equals(reportedSeq, mySeq)) {
+                throw bad("본인이 쓴 글이나 댓글은 신고할 수 없어요.");
+            }
+            if (alreadyReported(mySeq, targetType, targetSeq)) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "이미 신고한 글이에요.");
+            }
+            targetContent = snapshot(targetType, target);
         }
 
         dto.setReporterSeq(mySeq);
-        dto.setReportedSeq(target.getMemberSeq());
+        dto.setReportedSeq(reportedSeq);
         dto.setTargetType(targetType);
         dto.setReasonType(reasonType);
         dto.setReasonDetail(detail.isEmpty() ? null : detail);
-        dto.setTargetContent(snapshot(targetType, target));
+        dto.setTargetContent(targetContent);
 
         try {
             reportDAO.insertReport(dto);
         } catch (DuplicateKeyException e) {
             // 거의 동시에 두 번 누른 경우 (DB UNIQUE에 걸림)
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "이미 신고한 글이에요.");
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "BLIND_CHAT".equals(targetType) ? "이미 신고한 블라인드 채팅방이에요." : "이미 신고한 글이에요.");
         }
         return dto.getReportSeq();
     }
@@ -138,6 +167,41 @@ public class ReportService {
                 ? "[" + (target.getTitle() == null ? "" : target.getTitle()) + "] " + content
                 : content;
         return cutBytes(text, MAX_CONTENT_BYTES);
+    }
+
+    // 블라인드 채팅 증거 스냅샷 (금칙어 필터링된 메시지는 원문까지 함께 보존)
+    private String buildBlindEvidenceSnapshot(long roomSeq, long reportedSeq) {
+        List<Map<String, Object>> messages = reportDAO.selectBlindEvidenceMessages(roomSeq, reportedSeq);
+        if (messages == null || messages.isEmpty()) {
+            return "[블라인드 #" + roomSeq + "] 상대방이 보낸 메시지가 없습니다.";
+        }
+        StringBuilder sb = new StringBuilder();
+        sb.append("[블라인드 #").append(roomSeq).append(" 상대방 최근 메시지 ").append(messages.size()).append("건]\n");
+        for (Map<String, Object> m : messages) {
+            String time = m.get("SENT_TIME") == null ? "" : m.get("SENT_TIME").toString();
+            String content = m.get("CONTENT") == null ? "" : m.get("CONTENT").toString();
+            String rawContent = m.get("RAW_CONTENT") == null ? null : m.get("RAW_CONTENT").toString();
+            String filteredYn = m.get("FILTERED_YN") == null ? "N" : m.get("FILTERED_YN").toString();
+
+            sb.append("[").append(time).append("] ");
+            if ("Y".equals(filteredYn) && rawContent != null && !rawContent.isBlank()) {
+                sb.append("[금칙어 감지] 원문: ").append(rawContent).append(" (표시: ").append(content).append(")");
+            } else {
+                sb.append(content);
+            }
+            sb.append("\n");
+        }
+        return cutBytes(sb.toString().trim(), MAX_CONTENT_BYTES);
+    }
+
+    private Long toLong(Object val) {
+        if (val == null) return null;
+        if (val instanceof Number num) return num.longValue();
+        try {
+            return Long.parseLong(val.toString());
+        } catch (NumberFormatException e) {
+            return null;
+        }
     }
 
     // 한글이 깨지지 않게 바이트 기준으로 자르기

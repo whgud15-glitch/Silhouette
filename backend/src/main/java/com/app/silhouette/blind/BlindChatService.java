@@ -368,6 +368,7 @@ public class BlindChatService {
         message.setBlindChatRoomSeq(roomSeq);
         message.setSenderSeq(me);
         message.setContent(filtered);
+        message.setRawContent(wasFiltered ? text : null);
         message.setFilteredYn(wasFiltered ? "Y" : "N");
         message.setAiReplySuggestionSeq(suggestion == null ? null : suggestion.getAiReplySuggestionSeq());
         dao.insertMessage(message);   // blindChatMessageSeq 채워짐

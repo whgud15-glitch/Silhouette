@@ -150,10 +150,10 @@
         </selectKey>
         INSERT INTO BLIND_CHAT_MESSAGE (
             BLIND_CHAT_MESSAGE_SEQ, BLIND_CHAT_ROOM_SEQ, SENDER_SEQ, MSG_TYPE, CONTENT,
-            AI_REPLY_SUGGESTION_SEQ, FILTERED_YN, READ_AT, SENT_AT
+            RAW_CONTENT, AI_REPLY_SUGGESTION_SEQ, FILTERED_YN, READ_AT, SENT_AT
         ) VALUES (
             #{blindChatMessageSeq}, #{blindChatRoomSeq}, #{senderSeq}, 'TEXT', #{content},
-            #{aiReplySuggestionSeq, jdbcType=NUMERIC}, #{filteredYn}, NULL, LOCALTIMESTAMP
+            #{rawContent, jdbcType=VARCHAR}, #{aiReplySuggestionSeq, jdbcType=NUMERIC}, #{filteredYn}, NULL, LOCALTIMESTAMP
         )
     </insert>
 

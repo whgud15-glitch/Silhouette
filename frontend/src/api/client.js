@@ -1,4 +1,5 @@
 import axios from "axios";
+import useAuthStore from "../stores/useAuthStore";
 
 // REST 서버 주소 (CONVENTION 6-5: 서버 주소를 코드에 직접 쓰지 않고 여기서만 만든다)
 // - 배포 빌드(npm run build): .env.production의 VITE_API_BASE_URL 사용
@@ -93,6 +94,15 @@ Client.interceptors.response.use(
                 error.response.data.message = safeMsg;
             } else {
                 error.response.data = { message: safeMsg };
+            }
+        }
+
+        const accountStatus = error.response?.headers?.['x-account-status'];
+        if (status === 403 && accountStatus === 'SUSPENDED') {
+            useAuthStore.getState().logout();
+            if (window.location.pathname !== '/login') {
+                alert('정지된 계정입니다. 관리자에게 문의해 주세요.');
+                window.location.replace('/login');
             }
         }
 

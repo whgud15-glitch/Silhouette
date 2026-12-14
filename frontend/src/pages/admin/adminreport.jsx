@@ -210,7 +210,9 @@ function AdminReport() {
                     <div className={styles.cardHead}>
                         <div className={styles.badges}>
                             <span className={styles.badgeRed}>{REASON_LABEL[r.reasonType] ?? r.reasonType}</span>
-                            <span className={styles.badgeGray}>{r.targetType === 'POST' ? '게시글' : '댓글'} #{r.targetSeq}</span>
+                            <span className={styles.badgeGray}>
+                                {r.targetType === 'POST' ? '게시글' : r.targetType === 'COMMENT' ? '댓글' : '블라인드 채팅'} #{r.targetSeq}
+                            </span>
                             {r.blacklisted === 'Y' && <span className={styles.badgeBlack}>⛔ 블랙리스트 중</span>}
                         </div>
                         <span className={styles.dim}>신고일 {formatDate(r.createdAt)}</span>
@@ -222,7 +224,7 @@ function AdminReport() {
                         <span className={styles.dim}>신고한 회원: {r.reporterName ?? '-'}</span>
                     </div>
 
-                    <div className={styles.content}>{r.targetContent || '(내용 없음)'}</div>
+                    <div className={styles.content} style={{ whiteSpace: 'pre-wrap' }}>{r.targetContent || '(내용 없음)'}</div>
                     {r.reasonDetail && <p className={styles.detail}>💬 {r.reasonDetail}</p>}
 
                     {r.targetType === 'POST' && (
@@ -255,11 +257,13 @@ function AdminReport() {
                                         placeholder="처리 메모 (선택)"
                                         value={form.adminMemo} onChange={(e) => setValue('adminMemo', e.target.value)} />
 
-                                    <label className={styles.checkLabel}>
-                                        <input type="checkbox" checked={form.deleteTarget}
-                                            onChange={(e) => setValue('deleteTarget', e.target.checked)} />
-                                        신고된 {r.targetType === 'POST' ? '게시글' : '댓글'} 삭제
-                                    </label>
+                                    {r.targetType !== 'BLIND_CHAT' && (
+                                        <label className={styles.checkLabel}>
+                                            <input type="checkbox" checked={form.deleteTarget}
+                                                onChange={(e) => setValue('deleteTarget', e.target.checked)} />
+                                            신고된 {r.targetType === 'POST' ? '게시글' : '댓글'} 삭제
+                                        </label>
+                                    )}
 
                                     <label className={styles.checkLabel}>
                                         <input type="checkbox" checked={form.blacklist}

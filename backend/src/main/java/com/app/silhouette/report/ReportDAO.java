@@ -25,6 +25,17 @@ public class ReportDAO {
         return sqlSession.selectOne(NS + "selectCommentTarget", targetSeq);
     }
 
+    public Map<String, Object> selectBlindRoomMembers(long blindChatRoomSeq) {
+        return sqlSession.selectOne(NS + "selectBlindRoomMembers", blindChatRoomSeq);
+    }
+
+    public List<Map<String, Object>> selectBlindEvidenceMessages(long blindChatRoomSeq, long senderSeq) {
+        Map<String, Object> param = new HashMap<>();
+        param.put("blindChatRoomSeq", blindChatRoomSeq);
+        param.put("senderSeq", senderSeq);
+        return sqlSession.selectList(NS + "selectBlindEvidenceMessages", param);
+    }
+
     public int countMyReport(Map<String, Object> param) {
         return sqlSession.selectOne(NS + "countMyReport", param);
     }
@@ -96,6 +107,18 @@ public class ReportDAO {
     public int releaseBlacklist(Map<String, Object> param) {
         return sqlSession.update(NS + "releaseBlacklist", param);
     }
+
+    public Long selectBlacklistMemberSeq(long blacklistSeq) {
+        return sqlSession.selectOne(NS + "selectBlacklistMemberSeq", blacklistSeq);
+    }
+
+    public int updateMemberStatus(long memberSeq, String status) {
+        Map<String, Object> param = new HashMap<>();
+        param.put("memberSeq", memberSeq);
+        param.put("status", status);
+        return sqlSession.update(NS + "updateMemberStatus", param);
+    }
+
     public int recountPostComments(long targetSeq) {
         return sqlSession.update(NS + "recountPostComments", targetSeq);
     }

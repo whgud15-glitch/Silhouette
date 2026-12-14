@@ -46,6 +46,21 @@ const formatMessageTime = (sentAt) => {
     }
 };
 
+const REPORT_REASONS = [
+    { value: 'ABUSE', label: '욕설·비하' },
+    { value: 'OBSCENE', label: '음란물·성희롱' },
+    { value: 'SPAM', label: '스팸·광고' },
+    { value: 'FRAUD', label: '사기·금전 요구' },
+    { value: 'PRIVACY', label: '개인정보 노출·요구' },
+    { value: 'ETC', label: '기타' },
+];
+
+const END_REASON_TEXT = {
+    PARTNER_LEFT: '상대방이 채팅방을 나갔습니다. 대화 내역을 확인하거나 문제가 있었다면 신고할 수 있습니다.',
+    PARTNER_STOP: '상대방이 대화를 종료했습니다. 대화 내역을 확인하거나 문제가 있었다면 신고할 수 있습니다.',
+    TIMEOUT: '선택 시간이 지나 대화가 종료되었습니다. 대화 내역을 확인하거나 문제가 있었다면 신고할 수 있습니다.',
+};
+
 const BlindChatting = () => {
     const { roomSeq } = useParams();
     const navi = useNavigate();
@@ -71,6 +86,14 @@ const BlindChatting = () => {
     const [aiAvailable, setAiAvailable] = useState(false);
     const [ghost, setGhost] = useState({ open: false, loading: false, error: '', list: [] });
     const [chosen, setChosen] = useState(null); // 고른 추천 { aiReplySuggestionSeq, text, tone }
+
+    // 블라인드 채팅 익명 신고
+    const [reported, setReported] = useState(false);
+    const [reportModalOpen, setReportModalOpen] = useState(false);
+    const [reportReason, setReportReason] = useState('ABUSE');
+    const [reportDetail, setReportDetail] = useState('');
+    const [reportError, setReportError] = useState('');
+    const [reportSending, setReportSending] = useState(false);
 
     const messageEndRef = useRef(null);
     const mySlotRef = useRef(0);
@@ -137,8 +160,9 @@ const BlindChatting = () => {
             return;
         }
 
-        setDecisionStep('stopped');
-        setDecisionModalOpen(true);
+        // 상대방 퇴장·STOP·타임아웃 시 채팅방을 닫지 않고 유지해 대화 확인 및 신고 가능하게 함
+        setDecisionModalOpen(false);
+        setEnding({ endReason: endReason || 'PARTNER_LEFT' });
     }, [navi]);
 
     // 서버 상태 반영
@@ -234,15 +258,20 @@ const BlindChatting = () => {
         };
     }, [isMatched]);
 
-    // ---------- AI 추천 사용 가능 여부 ----------
+    // ---------- AI 추천 사용 가능 여부 & 신고 여부 ----------
     useEffect(() => {
         if (!token) return;
         let ignore = false;
         getBlindAiStatus()
             .then(({ data }) => { if (!ignore) setAiAvailable(Boolean(data.available)); })
             .catch(() => { if (!ignore) setAiAvailable(false); });
+        if (roomSeq) {
+            Client.get('/api/reports/check', { params: { targetType: 'BLIND_CHAT', targetSeq: roomSeq } })
+                .then(({ data }) => { if (!ignore && data?.reported) setReported(true); })
+                .catch(() => {});
+        }
         return () => { ignore = true; };
-    }, [token]);
+    }, [token, roomSeq]);
 
     // ---------- 실시간 수신 ----------
     useEffect(() => {
@@ -438,6 +467,15 @@ const BlindChatting = () => {
         }
     };
 
+    // 대화 나가기 클릭 (이미 종료된 방이면 바로 홈으로 이동)
+    const handleClickLeave = () => {
+        if (ending) {
+            navi('/', { replace: true });
+            return;
+        }
+        setLeaveModalOpen(true);
+    };
+
     // 대화 나가기 확인
     const handleConfirmLeave = async () => {
         setLeaveModalOpen(false);
@@ -446,6 +484,40 @@ const BlindChatting = () => {
         } catch {}
         finishedRef.current = true;
         navi('/', { replace: true });
+    };
+
+    // 블라인드 채팅 신고 제출
+    const handleSubmitReport = async () => {
+        if (!reportReason) {
+            setReportError('신고 사유를 선택해 주세요.');
+            return;
+        }
+        if (reportReason === 'ETC' && !reportDetail.trim()) {
+            setReportError('기타 사유는 내용을 입력해 주세요.');
+            return;
+        }
+        setReportSending(true);
+        setReportError('');
+        try {
+            await Client.post('/api/reports', {
+                targetType: 'BLIND_CHAT',
+                targetSeq: Number(roomSeq),
+                reasonType: reportReason,
+                reasonDetail: reportDetail.trim() || null,
+            });
+            setReported(true);
+            setReportModalOpen(false);
+            setReportDetail('');
+            alert('신고가 접수되었습니다. 대화 원문 증거가 안전하게 보존되었습니다.');
+        } catch (err) {
+            if (err.response?.status === 409) {
+                setReported(true);
+                setReportModalOpen(false);
+            }
+            setReportError(errorText(err, '신고 접수에 실패했어요.'));
+        } finally {
+            setReportSending(false);
+        }
     };
 
     // 매칭 완료 후 "프로필 공개 상태로 대화 계속하기"
@@ -479,11 +551,19 @@ const BlindChatting = () => {
                     <div className={styles.mobileHeaderRight}>
                         <div className={`${styles.mobileTimerBadge} ${isUrgent ? styles.mobileTimerUrgent : ''}`}>
                             <span className={styles.mobileTimerDot}></span>
-                            <span>{isMatched ? '매칭됨' : formatClock(chatLeft)}</span>
+                            <span>{ending ? '종료됨' : isMatched ? '매칭됨' : formatClock(chatLeft)}</span>
                         </div>
                         <button
                             type="button"
-                            onClick={() => setLeaveModalOpen(true)}
+                            onClick={() => !reported && setReportModalOpen(true)}
+                            disabled={reported}
+                            className={styles.mobileReportBtn}
+                        >
+                            {reported ? '신고완료' : '신고'}
+                        </button>
+                        <button
+                            type="button"
+                            onClick={handleClickLeave}
                             className={styles.mobileLeaveBtn}
                         >
                             나가기
@@ -597,11 +677,19 @@ const BlindChatting = () => {
                             </div>
                         </div>
 
-                        {/* 하단 대화 나가기 버튼 */}
+                        {/* 하단 신고 & 대화 나가기 버튼 */}
                         <div className={styles.sidebarBottomStack}>
                             <button
                                 type="button"
-                                onClick={() => setLeaveModalOpen(true)}
+                                onClick={() => !reported && setReportModalOpen(true)}
+                                disabled={reported}
+                                className={styles.reportRoomBtn}
+                            >
+                                <span>{reported ? '✓ 신고 접수 완료' : '🚨 상대방 신고하기'}</span>
+                            </button>
+                            <button
+                                type="button"
+                                onClick={handleClickLeave}
                                 className={styles.leaveRoomBtn}
                             >
                                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
@@ -609,7 +697,7 @@ const BlindChatting = () => {
                                     <polyline points="16 17 21 12 16 7" strokeLinecap="round" strokeLinejoin="round" />
                                     <line x1="21" y1="12" x2="9" y2="12" strokeLinecap="round" strokeLinejoin="round" />
                                 </svg>
-                                <span>대화 나가기</span>
+                                <span>{ending ? '홈으로 나가기' : '대화 나가기'}</span>
                             </button>
                         </div>
                     </aside>
@@ -835,7 +923,32 @@ const BlindChatting = () => {
                             </div>
                         )}
 
-                        {/* 메시지 입력 바 */}
+                        {/* 종료 안내 배너 (상대 퇴장/STOP/타임아웃 시 방 유지) 또는 메시지 입력 바 */}
+                        {ending ? (
+                            <div className={styles.endedBanner}>
+                                <div className={styles.endedBannerText}>
+                                    <strong>대화가 종료되었습니다</strong>
+                                    <p>{END_REASON_TEXT[ending.endReason] || END_REASON_TEXT.PARTNER_LEFT}</p>
+                                </div>
+                                <div className={styles.endedBannerActions}>
+                                    <button
+                                        type="button"
+                                        onClick={() => !reported && setReportModalOpen(true)}
+                                        disabled={reported}
+                                        className={styles.endedReportBtn}
+                                    >
+                                        {reported ? '✓ 신고 완료' : '🚨 상대방 신고'}
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={() => navi('/', { replace: true })}
+                                        className={styles.endedExitBtn}
+                                    >
+                                        홈으로 나가기
+                                    </button>
+                                </div>
+                            </div>
+                        ) : (
                         <form onSubmit={handleSend} className={styles.chatForm}>
                             {chosen && (
                                 <div className={styles.chosenBadge}>
@@ -879,6 +992,7 @@ const BlindChatting = () => {
                                 </button>
                             </div>
                         </form>
+                        )}
                     </main>
                 </div>
             </div>
@@ -1093,6 +1207,66 @@ const BlindChatting = () => {
                     memberSeq={room.partnerSeq}
                     onClose={() => setShowPartnerProfile(false)}
                 />
+            )}
+
+            {/* 6. 블라인드 채팅 익명 신고 모달 */}
+            {reportModalOpen && (
+                <div className={styles.modalOverlay} role="dialog" aria-modal="true">
+                    <div className={styles.reportModalCard}>
+                        <h3 className={styles.leaveModalTitle}>🚨 상대방 신고하기</h3>
+                        <p className={styles.leaveModalDesc}>
+                            익명성은 그대로 유지되며, 상대방이 보낸 최근 대화 내역(필터링 전 원문 포함)이
+                            관리자 검토용 증거로 안전하게 보존됩니다.
+                        </p>
+                        <div className={styles.reportReasonList}>
+                            {REPORT_REASONS.map((item) => (
+                                <label key={item.value} className={styles.reportReasonItem}>
+                                    <input
+                                        type="radio"
+                                        name="blind-report-reason"
+                                        value={item.value}
+                                        checked={reportReason === item.value}
+                                        onChange={() => {
+                                            setReportReason(item.value);
+                                            setReportError('');
+                                        }}
+                                    />
+                                    <span>{item.label}</span>
+                                </label>
+                            ))}
+                        </div>
+                        <textarea
+                            className={styles.reportTextarea}
+                            rows={3}
+                            maxLength={300}
+                            placeholder={reportReason === 'ETC' ? '상세 사유를 입력해 주세요 (필수)' : '상세 사유를 입력해 주세요 (선택)'}
+                            value={reportDetail}
+                            onChange={(e) => setReportDetail(e.target.value)}
+                        />
+                        {reportError && <p className={styles.reportErrorText}>{reportError}</p>}
+                        <div className={styles.leaveModalBtnRow}>
+                            <button
+                                type="button"
+                                disabled={reportSending}
+                                onClick={() => {
+                                    setReportModalOpen(false);
+                                    setReportError('');
+                                }}
+                                className={styles.btnCancelLeave}
+                            >
+                                취소
+                            </button>
+                            <button
+                                type="button"
+                                disabled={reportSending}
+                                onClick={handleSubmitReport}
+                                className={styles.btnConfirmLeave}
+                            >
+                                {reportSending ? '접수 중...' : '신고 접수'}
+                            </button>
+                        </div>
+                    </div>
+                </div>
             )}
         </div>
     );

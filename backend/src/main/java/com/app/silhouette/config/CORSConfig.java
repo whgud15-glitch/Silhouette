@@ -31,6 +31,7 @@ public class CORSConfig implements WebMvcConfigurer {
          .allowedOriginPatterns(allowedOrigins)
          .allowedMethods("GET", "POST", "PUT", "DELETE", "OPTIONS", "PATCH")
          .allowedHeaders("*")
+         .exposedHeaders("X-Account-Status")
          .allowCredentials(true);
    }
 }

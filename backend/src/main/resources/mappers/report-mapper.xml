@@ -25,6 +25,30 @@
          where post_comment_seq = #{targetSeq}
     </select>
 
+    <!-- 블라인드 채팅방 참여자 조회 (신고 시 상대방 자동 식별) -->
+    <select id="selectBlindRoomMembers" parameterType="long" resultType="map">
+        select bm.member_seq_1, bm.member_seq_2
+          from blind_chat_room r
+          join blind_matching bm on bm.blind_matching_seq = r.blind_matching_seq
+         where r.blind_chat_room_seq = #{blindChatRoomSeq}
+    </select>
+
+    <!-- 블라인드 채팅 신고 증거 메시지 조회 (상대방이 보낸 최근 15건, 시간순) -->
+    <select id="selectBlindEvidenceMessages" parameterType="map" resultType="map">
+        select content, raw_content, filtered_yn, sent_time
+          from (
+                select content, raw_content, filtered_yn,
+                       to_char(sent_at, 'HH24:MI:SS') as sent_time,
+                       blind_chat_message_seq
+                  from blind_chat_message
+                 where blind_chat_room_seq = #{blindChatRoomSeq}
+                   and sender_seq = #{senderSeq}
+                 order by blind_chat_message_seq desc
+               )
+         where rownum &lt;= 15
+         order by blind_chat_message_seq asc
+    </select>
+
     <select id="countMyReport" parameterType="map" resultType="int">
         select count(*)
           from report
@@ -121,7 +145,7 @@
            and status = 'WAITING'
     </update>
 
-    <!-- 같은 글·댓글에 쌓인 다른 대기 신고도 함께 처리 -->
+    <!-- 같은 글·댓글·동일 피신고자에 쌓인 다른 대기 신고도 함께 처리 -->
     <update id="updateSameTargetReports" parameterType="map">
         update report
            set status       = 'DONE',
@@ -129,8 +153,9 @@
                admin_memo   = #{adminMemo, jdbcType=VARCHAR},
                processed_at = systimestamp,
                updated_at   = systimestamp
-         where target_type = #{targetType}
-           and target_seq  = #{targetSeq}
+         where target_type  = #{targetType}
+           and target_seq   = #{targetSeq}
+           and reported_seq = #{reportedSeq}
            and status = 'WAITING'
     </update>
 
@@ -233,6 +258,19 @@
                updated_at  = systimestamp
          where blacklist_seq = #{blacklistSeq}
            and released_at is null
+    </update>
+
+    <select id="selectBlacklistMemberSeq" parameterType="long" resultType="long">
+        select member_seq
+          from blacklist
+         where blacklist_seq = #{blacklistSeq}
+    </select>
+
+    <update id="updateMemberStatus" parameterType="map">
+        update member
+           set member_status = #{status}
+         where member_seq = #{memberSeq}
+           and member_status &lt;&gt; 'WITHDRAWN'
     </update>
 
 </mapper>

@@ -93,23 +93,24 @@ public class AdminReportService {
             addBlacklist(report, req, admin.getMemberSeq());
         }
 
-        // ② 신고된 글·댓글 삭제
+        // ② 신고된 글·댓글 삭제 (블라인드 채팅 신고는 제외)
         if (Boolean.TRUE.equals(req.getDeleteTarget())) {
             if ("POST".equals(report.getTargetType())) {
                 reportDAO.deletePostByAdmin(report.getTargetSeq());
-            } else {
+            } else if ("COMMENT".equals(report.getTargetType())) {
                 reportDAO.deleteCommentByAdmin(report.getTargetSeq());     // 🔄 댓글 + 대댓글 삭제
                 reportDAO.recountPostComments(report.getTargetSeq());      // 🔄 게시글 댓글 수 다시 세기
             }
         }
 
-        // ③ 이 신고 처리 + 같은 글·댓글의 다른 대기 신고도 함께 처리
+        // ③ 이 신고 처리 + 같은 대상·동일 피신고자의 다른 대기 신고도 함께 처리
         param.put("status", "DONE");
         if (reportDAO.updateReportProcess(param) == 0) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "이미 처리된 신고예요.");
         }
         param.put("targetType", report.getTargetType());
         param.put("targetSeq", report.getTargetSeq());
+        param.put("reportedSeq", report.getReportedSeq());
         reportDAO.updateSameTargetReports(param);
     }
 
@@ -139,6 +140,7 @@ public class AdminReportService {
     @Transactional
     public void releaseBlacklist(long blacklistSeq, String authorization) {
         AuthMemberDTO admin = authMemberService.adminMember(authorization);
+        Long memberSeq = reportDAO.selectBlacklistMemberSeq(blacklistSeq);
 
         Map<String, Object> param = new HashMap<>();
         param.put("blacklistSeq", blacklistSeq);
@@ -146,6 +148,9 @@ public class AdminReportService {
 
         if (reportDAO.releaseBlacklist(param) == 0) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "이미 해제됐거나 없는 블랙리스트예요.");
+        }
+        if (memberSeq != null && reportDAO.countActiveBlacklist(memberSeq) == 0) {
+            reportDAO.updateMemberStatus(memberSeq, "ACTIVE");
         }
     }
 
@@ -173,6 +178,7 @@ public class AdminReportService {
         black.setReason(reason);
         black.setDays(days);
         reportDAO.insertBlacklist(black);
+        reportDAO.updateMemberStatus(memberSeq, "SUSPENDED");
     }
 
     private String checkMemo(String memo) {
